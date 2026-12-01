@@ -178,6 +178,14 @@ export const replySupportTicketApi = (ticketId, data) =>
 export const updateSupportTicketStatusApi = (ticketId, data) =>
   api.patch(`/admin/support/tickets/${ticketId}/status`, data).then((res) => res.data);
 
+export const uploadSupportAttachmentApi = (file) => {
+  const formData = new FormData();
+  formData.append('attachment', file);
+  return api.post('/admin/support/upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  }).then((res) => res.data);
+};
+
 // 6. Announcements
 export const fetchAnnouncementsApi = (params = {}) =>
   api.get('/admin/announcements', { params }).then((res) => res.data);

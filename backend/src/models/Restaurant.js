@@ -143,6 +143,10 @@ const restaurantSchema = new mongoose.Schema(
         type: String,
         default: '',
       },
+      planName: {
+        type: String,
+        default: 'Craviti Pro',
+      },
       status: {
         type: String,
         enum: ['trial', 'active', 'pending', 'expired', 'cancelled', 'halted', 'suspended'],
@@ -160,6 +164,14 @@ const restaurantSchema = new mongoose.Schema(
       },
       trialEndsAt: {
         type: Date,
+      },
+      subscriptionStartDate: {
+        type: Date,
+        default: null,
+      },
+      subscriptionEndDate: {
+        type: Date,
+        default: null,
       },
       subscriptionStart: {
         type: Date,

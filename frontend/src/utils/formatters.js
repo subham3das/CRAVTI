@@ -39,45 +39,52 @@ const getValidDate = (dateVal) => {
 };
 
 /**
- * Safe Date Formatter (Standard 4)
+ * Safe Date Formatter
  * Returns '--' when date is invalid or missing.
+ * e.g. "01 Dec 2026"
  */
 export const formatDate = (dateStr) => {
   const date = getValidDate(dateStr);
   if (!date) return '--';
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString('en-IN', {
+    day: '2-digit',
     month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
+    year: 'numeric',
   });
 };
 
 /**
- * Safe Time Formatter (Standard 4)
+ * Safe Time Formatter
  * Returns '--' when date is invalid or missing.
  */
 export const formatTime = (dateStr) => {
   const date = getValidDate(dateStr);
   if (!date) return '--';
-  return date.toLocaleTimeString('en-US', {
+  return date.toLocaleTimeString('en-IN', {
     hour: '2-digit',
     minute: '2-digit',
+    hour12: true,
   });
 };
 
 /**
- * Safe Full DateTime Formatter (Standard 4)
+ * Safe Full DateTime Formatter (Canonical Subscription & System Date Standard)
  * Returns '--' when date is invalid or missing.
+ * e.g. "01 Dec 2026, 10:30 AM"
  */
 export const formatDateTime = (dateStr) => {
   const date = getValidDate(dateStr);
   if (!date) return '--';
-  return date.toLocaleString('en-US', {
+  return date.toLocaleString('en-IN', {
+    day: '2-digit',
     month: 'short',
-    day: 'numeric',
     year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    hour12: true,
   });
+};
+
+export const formatSubscriptionDate = (dateStr) => {
+  return formatDateTime(dateStr);
 };

@@ -12,6 +12,7 @@ import {
   FiCreditCard,
   FiDollarSign,
   FiZap,
+  FiHelpCircle,
 } from 'react-icons/fi';
 import { MdQrCode2 } from 'react-icons/md';
 
@@ -44,6 +45,7 @@ export const NAV_ITEMS = [
   { name: 'Restaurant Profile', path: '/profile', icon: FiUserCheck },
   { name: 'Settings', path: '/settings', icon: FiSettings },
   { name: 'Subscription', path: '/subscription', icon: FiZap },
+  { name: 'Help & Support', path: '/support', icon: FiHelpCircle },
 ];
 
 export const RESTAURANT_INFO = {

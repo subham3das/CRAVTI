@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   FiCheck,
   FiCreditCard,
@@ -10,33 +10,15 @@ import {
   FiShield,
   FiCalendar,
   FiClock,
-  FiLock,
   FiXCircle,
   FiPlay,
+  FiSlash,
 } from 'react-icons/fi';
 import { fetchSubscriptionsApi, updateRestaurantSubscriptionApi } from '../services/adminService';
-import { formatCurrency, formatDate } from '../utils/formatters';
+import { formatCurrency, formatDate, formatDateTime } from '../utils/formatters';
 import { TableSkeleton } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
 import toast from 'react-hot-toast';
-
-const CRAVITI_PRO_FEATURES = [
-  'Unlimited QR Codes',
-  'Unlimited Tables',
-  'Digital Menu',
-  'Customer QR Ordering',
-  'Manual POS Billing',
-  'Kitchen Order Management',
-  'Table Management',
-  'Order Management',
-  'Payment Management',
-  'Analytics Dashboard',
-  'Receipt Generation',
-  'Restaurant Finance Dashboard',
-  'Restaurant Settlement History',
-  'Priority Support',
-  'Future Updates Included',
-];
 
 export const Subscriptions = () => {
   const [subscriptions, setSubscriptions] = useState([]);
@@ -49,23 +31,29 @@ export const Subscriptions = () => {
     totalPending: 0,
     totalTrials: 0,
     renewalsToday: 0,
-    planId: '',
   });
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
-  const [activeTab, setActiveTab] = useState('all'); // all, active, trial, expired, pending, plan
-  const [selectedSub, setSelectedSub] = useState(null);
-  const [actionLoading, setActionLoading] = useState(false);
 
-  const loadSubscriptions = async () => {
+  // Action Modal State
+  const [actionModal, setActionModal] = useState({
+    open: false,
+    subscription: null,
+    action: '', // 'extend_trial' | 'activate' | 'cancel' | 'expire'
+    days: 14,
+    reason: '',
+    submitting: false,
+  });
+
+  const loadSubscriptions = useCallback(async () => {
     try {
       setLoading(true);
       const res = await fetchSubscriptionsApi({
         search,
-        status: activeTab !== 'all' && activeTab !== 'plan' ? activeTab : statusFilter,
+        status: statusFilter,
       });
-      if (res.success && res.data) {
+      if (res?.success && res.data) {
         setSubscriptions(res.data.subscriptions || []);
         if (res.data.metrics) {
           setMetrics(res.data.metrics);
@@ -77,370 +65,405 @@ export const Subscriptions = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [search, statusFilter]);
 
   useEffect(() => {
     loadSubscriptions();
-  }, [statusFilter, activeTab]);
+  }, [loadSubscriptions]);
 
-  const handleAction = async (restaurantId, action, reason = '', days = 14) => {
+  const handleExecuteSubscriptionAction = async () => {
+    if (!actionModal.subscription || !actionModal.action) return;
+    const restId = actionModal.subscription.restaurantId?._id || actionModal.subscription.restaurantId;
+
     try {
-      setActionLoading(true);
-      const res = await updateRestaurantSubscriptionApi(restaurantId, {
+      setActionModal((prev) => ({ ...prev, submitting: true }));
+      const res = await updateRestaurantSubscriptionApi(restId, {
         plan: 'pro',
-        action,
-        reason,
-        days,
+        action: actionModal.action,
+        days: Number(actionModal.days) || 14,
+        reason: actionModal.reason || `Admin executed ${actionModal.action}`,
       });
-      if (res.success) {
-        toast.success(`Subscription action '${action}' completed successfully`);
-        setSelectedSub(null);
+
+      if (res?.success) {
+        toast.success(`Subscription action "${actionModal.action}" applied successfully`);
+        setActionModal({ open: false, subscription: null, action: '', days: 14, reason: '', submitting: false });
         loadSubscriptions();
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Subscription action failed');
-    } finally {
-      setActionLoading(false);
+      toast.error(err.response?.data?.message || 'Failed to update subscription');
+      setActionModal((prev) => ({ ...prev, submitting: false }));
     }
   };
 
+  // Calculate days remaining until end date or trial end
+  const getDaysRemaining = (endDate) => {
+    if (!endDate) return 0;
+    const end = new Date(endDate);
+    const now = new Date();
+    const diff = Math.ceil((end - now) / (1000 * 60 * 60 * 24));
+    return diff;
+  };
+
+  const filterTabs = [
+    { id: 'all', label: 'All Subscriptions' },
+    { id: 'active', label: 'Active (₹699/yr)' },
+    { id: 'trial', label: 'Free Trial' },
+    { id: 'expired', label: 'Expired' },
+    { id: 'cancelled', label: 'Cancelled' },
+  ];
+
   return (
     <div className="space-y-6">
-      {/* Title */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-black text-[#0F172A] tracking-tight">
-            Restaurant Subscriptions & SaaS Governance
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl sm:text-2xl font-black text-[#0F172A] tracking-tight">
+              Subscription Management
+            </h1>
+            <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase bg-emerald-100 text-emerald-800 rounded-md">
+              ₹699 / Year
+            </span>
+          </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Manage tenant software tiers, 14-day free trials, MRR telemetry, and Razorpay subscriptions
+            Manage restaurant platform subscriptions, trials, and renewals. Craviti takes zero commissions on customer orders.
           </p>
         </div>
+
         <button
+          type="button"
           onClick={loadSubscriptions}
-          className="self-start sm:self-auto px-3.5 py-2 bg-white rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+          className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 self-start sm:self-auto"
         >
-          <FiRefreshCw className={loading ? 'animate-spin' : ''} /> Refresh Data
+          <FiRefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-blue-600' : ''}`} />
+          Refresh
         </button>
       </div>
 
-      {/* Analytics KPI Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Monthly MRR</span>
-          <p className="text-lg font-black text-slate-900 mt-0.5">{formatCurrency(metrics.mrr)}</p>
-          <span className="text-[10px] text-emerald-600 font-semibold">ARR {formatCurrency(metrics.arr)}</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Active Tenants</span>
-          <p className="text-lg font-black text-emerald-600 mt-0.5">{metrics.totalActive}</p>
-          <span className="text-[10px] text-slate-400 font-medium">₹699 / month</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Trial Restaurants</span>
-          <p className="text-lg font-black text-amber-600 mt-0.5">{metrics.totalTrials}</p>
-          <span className="text-[10px] text-slate-400 font-medium">14-day window</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Expired</span>
-          <p className="text-lg font-black text-rose-600 mt-0.5">{metrics.totalExpired}</p>
-          <span className="text-[10px] text-slate-400 font-medium">Dashboard locked</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Pending Pay</span>
-          <p className="text-lg font-black text-blue-600 mt-0.5">{metrics.totalPending}</p>
-          <span className="text-[10px] text-slate-400 font-medium">Awaiting charge</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Renewals Today</span>
-          <p className="text-lg font-black text-purple-600 mt-0.5">{metrics.renewalsToday}</p>
-          <span className="text-[10px] text-slate-400 font-medium">Due for charge</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs">
-          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Gateway Plan</span>
-          <p className="text-xs font-mono font-bold text-slate-700 mt-1 truncate" title={metrics.planId}>
-            {metrics.planId || 'Craviti Pro'}
+      {/* Plan Banner Card */}
+      <div className="bg-gradient-to-r from-blue-700 via-indigo-700 to-slate-900 rounded-2xl p-5 text-white shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <span className="text-[10px] font-black uppercase tracking-wider text-blue-200 block mb-1">
+            Standard Platform Model
+          </span>
+          <h2 className="text-lg font-black tracking-tight">CRAVITI PRO — ₹699 / Year per Restaurant</h2>
+          <p className="text-xs text-blue-100/90 mt-1 max-w-xl">
+            Restaurants connect their Razorpay Route Linked Account for direct payouts. Craviti earns exclusively through yearly software subscriptions.
           </p>
-          <span className="text-[10px] text-slate-400 font-medium">Razorpay Sub API</span>
+        </div>
+
+        <div className="flex items-center gap-4 bg-white/10 px-4 py-3 rounded-xl backdrop-blur-xs border border-white/10 shrink-0">
+          <div>
+            <span className="text-[10px] font-bold text-blue-200 uppercase block">Active Subscribers</span>
+            <span className="text-lg font-black font-mono">{metrics.totalActive || 0}</span>
+          </div>
+          <div className="h-8 w-px bg-white/20" />
+          <div>
+            <span className="text-[10px] font-bold text-blue-200 uppercase block">Annual Run Rate</span>
+            <span className="text-lg font-black font-mono">{formatCurrency((metrics.totalActive || 0) * 699)}</span>
+          </div>
         </div>
       </div>
 
-      {/* Navigation Tabs */}
-      <div className="flex items-center gap-1.5 border-b border-slate-200 pb-2 overflow-x-auto">
-        {[
-          { id: 'all', label: 'All Subscriptions' },
-          { id: 'active', label: 'Active Members' },
-          { id: 'trial', label: 'Trial Restaurants' },
-          { id: 'expired', label: 'Expired & Cancelled' },
-          { id: 'pending', label: 'Pending Payment' },
-          { id: 'plan', label: 'Craviti Pro Model (₹699)' },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
-              activeTab === tab.id
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-100'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+      {/* Filters & Search */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 p-4 shadow-2xs space-y-3">
+        <div className="relative">
+          <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+          <input
+            type="text"
+            placeholder="Search by restaurant name or owner email..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:border-blue-600 transition-all"
+          />
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+          {filterTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setStatusFilter(tab.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
+                statusFilter === tab.id
+                  ? 'bg-blue-600 text-white shadow-xs'
+                  : 'bg-slate-50 text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* Plan Card Overview (Shown when 'plan' tab is selected) */}
-      {activeTab === 'plan' && (
-        <div className="bg-white rounded-3xl p-8 border-2 border-emerald-500 shadow-md max-w-2xl mx-auto space-y-6">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-100 text-emerald-800 border border-emerald-200">
-                  Unified SaaS Plan
-                </span>
-                <span className="text-xs text-slate-400 font-mono">14-Day Free Trial Auto-Assigned</span>
-              </div>
-              <h2 className="text-2xl font-black text-slate-900 mt-2">Craviti Pro</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Full-featured single plan covering all restaurant operations with zero artificial restrictions.
-              </p>
-            </div>
-          </div>
+      {/* Subscriptions Table */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
+        {loading ? (
+          <TableSkeleton rows={6} cols={8} />
+        ) : subscriptions.length === 0 ? (
+          <EmptyState
+            icon={FiCreditCard}
+            title="No subscriptions found"
+            description="No restaurant subscription matches your selected filters."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold uppercase text-slate-500 tracking-wider">
+                  <th className="py-3 px-4">Restaurant</th>
+                  <th className="py-3 px-4">Plan Name</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4">Start Date</th>
+                  <th className="py-3 px-4">End Date</th>
+                  <th className="py-3 px-4">Days Remaining</th>
+                  <th className="py-3 px-4">Auto Renewal</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {subscriptions.map((sub) => {
+                  const rest = sub.restaurantId || {};
+                  const subState = sub.subscriptionState || rest.subscriptionState || rest.subscription || {};
+                  const isSubActive = subState.isSubscriptionActive || sub.status === 'active';
+                  const status = (subState.status || sub.status || rest.subscription?.status || 'trial').toLowerCase();
+                  const startDate = isSubActive
+                    ? (subState.subscriptionStartDate || subState.subscriptionStart || sub.currentPeriodStart)
+                    : (subState.trialStartDate || rest.createdAt);
+                  const endDate = isSubActive
+                    ? (subState.subscriptionEndDate || subState.subscriptionEnd || sub.currentPeriodEnd)
+                    : (subState.trialEndDate || rest.subscription?.trialEndDate);
+                  const daysRemaining = subState.daysRemaining !== undefined
+                    ? subState.daysRemaining
+                    : (subState.trialDaysRemaining ?? getDaysRemaining(endDate));
 
-          <div className="flex items-baseline gap-2">
-            <span className="text-4xl font-black text-slate-900">{formatCurrency(699)}</span>
-            <span className="text-xs text-slate-400 font-medium">/ month</span>
-          </div>
+                  return (
+                    <tr key={sub._id} className="hover:bg-slate-50/60 transition-colors">
+                      {/* Restaurant */}
+                      <td className="py-3.5 px-4">
+                        <div className="min-w-0">
+                          <p className="font-bold text-[#0F172A] truncate">
+                            {rest.restaurantName || 'Restaurant'}
+                          </p>
+                          <p className="text-[11px] text-slate-400 truncate">{rest.email || 'No email'}</p>
+                        </div>
+                      </td>
 
-          <div className="space-y-2.5 border-t border-slate-100 pt-5">
-            <h4 className="text-xs font-extrabold uppercase text-slate-400 tracking-wider">Features Included:</h4>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {CRAVITI_PRO_FEATURES.map((f, i) => (
-                <div key={i} className="flex items-start gap-2.5 text-xs text-slate-700 font-medium">
-                  <FiCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  <span>{f}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+                      {/* Plan Name */}
+                      <td className="py-3.5 px-4 font-black text-slate-800">
+                        ₹699 / Year
+                      </td>
 
-          <div className="pt-4 border-t border-slate-100 text-xs text-slate-500 flex items-center justify-between">
-            <span>Razorpay Plan ID: <strong className="font-mono text-slate-800">{metrics.planId || 'plan_Tyyafj66ChK8u3'}</strong></span>
-            <span className="text-emerald-700 font-bold bg-emerald-50 px-2 py-0.5 rounded-md">Live Production Model</span>
-          </div>
-        </div>
-      )}
+                      {/* Status */}
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black uppercase border ${
+                            status === 'active'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : status === 'trial'
+                              ? 'bg-cyan-50 text-cyan-700 border-cyan-200'
+                              : status === 'cancelled'
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {status}
+                        </span>
+                      </td>
 
-      {/* Live Tenant Subscriptions Management Table */}
-      {activeTab !== 'plan' && (
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden space-y-4 p-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-            <div>
-              <h2 className="text-base font-bold text-[#0F172A]">Tenant Subscriptions & Trials</h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                View trial countdowns, renewal dates, and manually activate or extend restaurant access
-              </p>
-            </div>
+                      {/* Start Date */}
+                      <td className="py-3.5 px-4 font-mono text-[11px] text-slate-600">
+                        {startDate ? formatDateTime(startDate) : '--'}
+                      </td>
 
-            {/* Filter and Search */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 w-3.5 h-3.5" />
-                <input
-                  type="text"
-                  placeholder="Search restaurant..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && loadSubscriptions()}
-                  className="pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-800 placeholder-slate-400 w-44 sm:w-56"
-                />
-              </div>
+                      {/* End Date */}
+                      <td className="py-3.5 px-4 font-mono text-[11px] text-slate-600">
+                        {endDate ? formatDateTime(endDate) : 'N/A'}
+                      </td>
 
-              <select
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 cursor-pointer"
-              >
-                <option value="all">All Statuses</option>
-                <option value="active">Active Only</option>
-                <option value="trial">Trial Only</option>
-                <option value="expired">Expired Only</option>
-                <option value="cancelled">Cancelled Only</option>
-                <option value="suspended">Suspended Only</option>
-              </select>
-            </div>
-          </div>
+                      {/* Days Remaining */}
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`font-mono font-bold text-xs ${
+                            daysRemaining > 7
+                              ? 'text-emerald-700'
+                              : daysRemaining > 0
+                              ? 'text-amber-600'
+                              : 'text-rose-600'
+                          }`}
+                        >
+                          {daysRemaining > 0 ? `${daysRemaining} days` : 'Expired'}
+                        </span>
+                      </td>
 
-          {loading ? (
-            <TableSkeleton rows={5} cols={6} />
-          ) : subscriptions.length === 0 ? (
-            <EmptyState title="No subscriptions found" description="No tenant records matched your filter criteria." />
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider text-[11px] border-b border-slate-100">
-                  <tr>
-                    <th className="px-4 py-3">Restaurant</th>
-                    <th className="px-4 py-3">Plan</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Monthly Fee</th>
-                    <th className="px-4 py-3">Trial / Renewal Date</th>
-                    <th className="px-4 py-3 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 font-medium">
-                  {subscriptions.map((sub) => {
-                    const r = sub.restaurantId || {};
-                    const isSubTrial = sub.status === 'trial';
-                    const isSubActive = sub.status === 'active';
-                    const isSubExpired = sub.status === 'expired' || sub.status === 'cancelled';
+                      {/* Auto Renewal */}
+                      <td className="py-3.5 px-4">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-700">
+                          <span className={`w-2 h-2 rounded-full ${status === 'active' ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+                          {status === 'active' ? 'Enabled' : 'Off'}
+                        </span>
+                      </td>
 
-                    return (
-                      <tr key={sub._id} className="hover:bg-slate-50/50">
-                        <td className="px-4 py-3">
-                          <span className="font-bold text-slate-900 block">{r.restaurantName || 'Unknown'}</span>
-                          <span className="text-[11px] text-slate-400 font-mono">{r.ownerName || r.email}</span>
-                        </td>
-
-                        <td className="px-4 py-3">
-                          <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            Craviti Pro
-                          </span>
-                        </td>
-
-                        <td className="px-4 py-3">
-                          <span
-                            className={`inline-block text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full border ${
-                              isSubActive
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                : isSubTrial
-                                ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                : 'bg-rose-50 text-rose-700 border-rose-200'
-                            }`}
-                          >
-                            {sub.status}
-                          </span>
-                        </td>
-
-                        <td className="px-4 py-3 font-bold text-[#0F172A]">
-                          {formatCurrency(sub.priceMonthly || 699)}
-                        </td>
-
-                        <td className="px-4 py-3 font-mono text-[11px] text-slate-600">
-                          {isSubTrial && r.subscription?.trialEndsAt ? (
-                            <span className="text-amber-700">
-                              Trial ends {formatDate(r.subscription.trialEndsAt)}
-                            </span>
-                          ) : (
-                            formatDate(sub.currentPeriodEnd)
-                          )}
-                        </td>
-
-                        <td className="px-4 py-3 text-right">
+                      {/* Actions */}
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {/* Extend Trial */}
                           <button
                             type="button"
-                            onClick={() => setSelectedSub(sub)}
-                            className="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold transition cursor-pointer"
+                            onClick={() =>
+                              setActionModal({
+                                open: true,
+                                subscription: sub,
+                                action: 'extend_trial',
+                                days: 14,
+                                reason: '',
+                                submitting: false,
+                              })
+                            }
+                            title="Extend Trial"
+                            className="px-2.5 py-1 bg-cyan-50 hover:bg-cyan-100 text-cyan-800 rounded-lg font-bold text-[11px] transition-colors"
                           >
-                            Manage Access
+                            Extend
                           </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
 
-      {/* Plan Management Modal */}
-      {selectedSub && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                          {/* Activate */}
+                          {status !== 'active' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActionModal({
+                                  open: true,
+                                  subscription: sub,
+                                  action: 'activate',
+                                  days: 365,
+                                  reason: '',
+                                  submitting: false,
+                                })
+                              }
+                              title="Activate ₹699/year subscription"
+                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-[11px] transition-colors"
+                            >
+                              Activate
+                            </button>
+                          )}
+
+                          {/* Cancel */}
+                          {status === 'active' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActionModal({
+                                  open: true,
+                                  subscription: sub,
+                                  action: 'cancel',
+                                  days: 0,
+                                  reason: '',
+                                  submitting: false,
+                                })
+                              }
+                              title="Cancel subscription"
+                              className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg font-bold text-[11px] transition-colors"
+                            >
+                              Cancel
+                            </button>
+                          )}
+
+                          {/* Expire */}
+                          {status !== 'expired' && status !== 'cancelled' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActionModal({
+                                  open: true,
+                                  subscription: sub,
+                                  action: 'expire',
+                                  days: 0,
+                                  reason: '',
+                                  submitting: false,
+                                })
+                              }
+                              title="Mark as Expired"
+                              className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold text-[11px] transition-colors"
+                            >
+                              Expire
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Subscription Action Modal */}
+      {actionModal.open && (
+        <div className="fixed inset-0 bg-slate-900/60 z-60 flex items-center justify-center p-4 backdrop-blur-2xs">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <h3 className="text-base font-black text-[#0F172A] uppercase tracking-tight">
+              Subscription Action: {actionModal.action.replace('_', ' ').toUpperCase()}
+            </h3>
+            <p className="text-xs text-slate-500">
+              Restaurant: <span className="font-bold text-slate-800">{actionModal.subscription?.restaurantId?.restaurantName || 'Selected Restaurant'}</span>
+            </p>
+
+            {actionModal.action === 'extend_trial' && (
               <div>
-                <h3 className="font-bold text-sm text-[#0F172A]">
-                  Manage Subscription: {selectedSub.restaurantId?.restaurantName}
-                </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
-                  Plan: <strong className="uppercase text-slate-700">Craviti Pro (₹699)</strong> • Status:{' '}
-                  <span className="font-bold uppercase text-slate-700">{selectedSub.status}</span>
-                </p>
-              </div>
-              <button onClick={() => setSelectedSub(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
-                ✕
-              </button>
-            </div>
-
-            <div className="space-y-4 text-xs">
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
-                <span className="font-bold text-slate-700 block">Restaurant Details:</span>
-                <p className="text-slate-600">Owner: {selectedSub.restaurantId?.ownerName || 'N/A'}</p>
-                <p className="text-slate-600">Email: {selectedSub.restaurantId?.email || 'N/A'}</p>
-                <p className="text-slate-600">Current End: {formatDate(selectedSub.currentPeriodEnd)}</p>
-              </div>
-
-              <div className="space-y-2">
-                <label className="font-bold text-slate-700 block">Subscription Lifecycle Actions:</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleAction(selectedSub.restaurantId._id, 'extend_trial', 'Trial extended by Admin', 14)}
-                    disabled={actionLoading}
-                    className="p-2.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                  >
-                    <FiClock />
-                    <span>Extend Trial (+14 Days)</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleAction(selectedSub.restaurantId._id, 'activate', 'Activated by Admin')}
-                    disabled={actionLoading}
-                    className="p-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                  >
-                    <FiCheck />
-                    <span>Activate (+30 Days)</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleAction(selectedSub.restaurantId._id, 'suspend', 'Suspended by Admin')}
-                    disabled={actionLoading}
-                    className="p-2.5 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 rounded-xl font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                  >
-                    <FiLock />
-                    <span>Suspend Access</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleAction(selectedSub.restaurantId._id, 'cancel', 'Cancelled by Admin')}
-                    disabled={actionLoading}
-                    className="p-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 rounded-xl font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                  >
-                    <FiXCircle />
-                    <span>Cancel Subscription</span>
-                  </button>
+                <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1.5">
+                  Extension Duration
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[7, 14, 30].map((d) => (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => setActionModal((prev) => ({ ...prev, days: d }))}
+                      className={`py-2 rounded-xl text-xs font-black border transition-all ${
+                        actionModal.days === d
+                          ? 'bg-blue-600 text-white border-blue-600'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      +{d} Days
+                    </button>
+                  ))}
                 </div>
               </div>
+            )}
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 uppercase mb-1.5">
+                Admin Note / Audit Reason
+              </label>
+              <textarea
+                rows={2}
+                placeholder="Enter audit note..."
+                value={actionModal.reason}
+                onChange={(e) => setActionModal((prev) => ({ ...prev, reason: e.target.value }))}
+                className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:bg-white focus:outline-none focus:border-blue-600"
+              />
             </div>
 
-            <div className="flex justify-end pt-3 border-t border-slate-100">
+            <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
-                onClick={() => setSelectedSub(null)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold cursor-pointer"
+                onClick={() =>
+                  setActionModal({ open: false, subscription: null, action: '', days: 14, reason: '', submitting: false })
+                }
+                className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold text-slate-700"
               >
-                Close
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={actionModal.submitting}
+                onClick={handleExecuteSubscriptionAction}
+                className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs"
+              >
+                {actionModal.submitting ? 'Applying...' : 'Apply Action'}
               </button>
             </div>
           </div>
@@ -449,5 +472,4 @@ export const Subscriptions = () => {
     </div>
   );
 };
-
 export default Subscriptions;

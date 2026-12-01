@@ -23,9 +23,15 @@ export class ErrorBoundary extends React.Component {
             <FiAlertTriangle className="w-7 h-7" />
           </div>
           <h2 className="text-xl font-bold text-[#0F172A]">Something went wrong</h2>
-          <p className="text-xs text-slate-500 max-w-md mt-1 mb-6">
+          <p className="text-xs text-slate-500 max-w-md mt-1 mb-4">
             An unexpected error occurred in this view. The error has been logged defensively.
           </p>
+          {this.state.error && (
+            <div className="bg-slate-900 text-rose-300 p-4 rounded-xl text-left text-xs max-w-2xl w-full mb-6 font-mono overflow-auto max-h-60">
+              <p className="font-bold text-rose-400 mb-1">{this.state.error.toString()}</p>
+              <pre className="text-[11px] text-slate-400 whitespace-pre-wrap">{this.state.error.stack}</pre>
+            </div>
+          )}
           <button
             type="button"
             onClick={() => window.location.reload()}

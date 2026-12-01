@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import {
   FiBell,
   FiPlus,
@@ -8,9 +8,15 @@ import {
   FiFilter,
   FiCheckCircle,
   FiAlertTriangle,
-  FiArchive,
+  FiTrash2,
+  FiRefreshCw,
+  FiX,
 } from 'react-icons/fi';
-import { fetchAnnouncementsApi, createAnnouncementApi, updateAnnouncementStatusApi } from '../services/adminService';
+import {
+  fetchAnnouncementsApi,
+  createAnnouncementApi,
+  updateAnnouncementStatusApi,
+} from '../services/adminService';
 import { formatDate, safeString } from '../utils/formatters';
 import { TableSkeleton } from '../components/Skeleton';
 import { EmptyState } from '../components/EmptyState';
@@ -22,19 +28,20 @@ export const Announcements = () => {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [creating, setCreating] = useState(false);
 
+  // Form State
   const [form, setForm] = useState({
     title: '',
     message: '',
-    type: 'platform_update',
-    targetAudience: 'everyone',
-    targetPlan: 'all',
+    targetAudience: 'everyone', // 'everyone' | 'verified_only' | 'trial_only' | 'subscribed_only'
+    publishDate: new Date().toISOString().split('T')[0],
+    expiryDate: '',
   });
 
-  const loadAnnouncements = async () => {
+  const loadAnnouncements = useCallback(async () => {
     try {
       setLoading(true);
       const res = await fetchAnnouncementsApi();
-      if (res.success && res.data) {
+      if (res?.success && res.data) {
         setAnnouncements(res.data.announcements || []);
       }
     } catch (err) {
@@ -43,31 +50,39 @@ export const Announcements = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadAnnouncements();
-  }, []);
+  }, [loadAnnouncements]);
 
   const handleCreateAnnouncement = async (e) => {
     e.preventDefault();
     if (!form.title.trim() || !form.message.trim()) {
-      toast.error('Title and message are required');
+      toast.error('Title and description are required');
       return;
     }
 
     try {
       setCreating(true);
-      const res = await createAnnouncementApi(form);
-      if (res.success) {
-        toast.success('Announcement broadcasted to all restaurants');
+      const res = await createAnnouncementApi({
+        title: form.title,
+        message: form.message,
+        type: 'platform_broadcast',
+        targetAudience: form.targetAudience,
+        publishDate: form.publishDate,
+        expiryDate: form.expiryDate,
+      });
+
+      if (res?.success) {
+        toast.success('Announcement broadcasted successfully to restaurants');
         setShowCreateModal(false);
         setForm({
           title: '',
           message: '',
-          type: 'platform_update',
           targetAudience: 'everyone',
-          targetPlan: 'all',
+          publishDate: new Date().toISOString().split('T')[0],
+          expiryDate: '',
         });
         loadAnnouncements();
       }
@@ -78,183 +93,228 @@ export const Announcements = () => {
     }
   };
 
-  const handleArchive = async (id) => {
+  const handleDeleteAnnouncement = async (id) => {
+    if (!window.confirm('Are you sure you want to delete this announcement?')) return;
     try {
       await updateAnnouncementStatusApi(id, 'archived');
-      toast.success('Announcement archived');
+      toast.success('Announcement deleted');
       loadAnnouncements();
     } catch {
-      toast.error('Could not archive announcement');
+      toast.error('Could not delete announcement');
     }
   };
 
-  const TYPE_BADGES = {
-    platform_update: 'bg-blue-50 text-blue-700 border-blue-200',
-    maintenance: 'bg-amber-50 text-amber-700 border-amber-200',
-    offer: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    feature_release: 'bg-purple-50 text-purple-700 border-purple-200',
-    emergency: 'bg-rose-50 text-rose-700 border-rose-200',
+  const AUDIENCE_LABELS = {
+    everyone: 'All Restaurants',
+    verified_only: 'Verified Only',
+    trial_only: 'Trial Users Only',
+    subscribed_only: 'Subscribed Restaurants Only',
+    all: 'All Restaurants',
+    verified: 'Verified Only',
   };
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-black text-[#0F172A] tracking-tight">
-            Platform Announcements & Broadcast Center
+            Announcements & Broadcasts
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Broadcast platform upgrades, maintenance notifications, and emergency alerts across all tenants
+            Broadcast platform updates, scheduled maintenance notices, or policy notices directly to restaurants.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowCreateModal(true)}
-          className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-1.5"
-        >
-          <FiPlus className="w-3.5 h-3.5" />
-          New Announcement
-        </button>
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={loadAnnouncements}
+            className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5"
+          >
+            <FiRefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-blue-600' : ''}`} />
+            Refresh
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCreateModal(true)}
+            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-blue-500/20 flex items-center gap-1.5"
+          >
+            <FiPlus className="w-4 h-4" />
+            Create Announcement
+          </button>
+        </div>
       </div>
 
-      {/* Announcements List */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-4">
-        <h2 className="text-base font-bold text-[#0F172A] border-b border-slate-100 pb-3">
-          Broadcast History
-        </h2>
-
+      {/* Announcements Table */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
         {loading ? (
-          <TableSkeleton rows={4} cols={5} />
+          <TableSkeleton rows={5} cols={5} />
         ) : announcements.length === 0 ? (
-          <EmptyState title="No announcements" description="No platform announcements broadcasted yet." />
+          <EmptyState
+            icon={FiBell}
+            title="No announcements broadcasted"
+            description="Create your first platform broadcast message using the button above."
+          />
         ) : (
-          <div className="space-y-3">
-            {announcements.map((ann) => (
-              <div
-                key={ann._id}
-                className="p-4 rounded-xl border border-slate-200/80 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs"
-              >
-                <div className="space-y-1 max-w-2xl">
-                  <div className="flex items-center gap-2">
-                    <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full border ${TYPE_BADGES[ann.type] || 'bg-slate-100 text-slate-600 border-slate-200'}`}>
-                      {ann.type?.replace(/_/g, ' ')}
-                    </span>
-                    <span className="text-slate-400 font-mono text-[11px]">
-                      Audience: <strong className="text-slate-700 capitalize">{ann.targetAudience}</strong>
-                    </span>
-                    <span className="text-slate-300">•</span>
-                    <span className="text-slate-400 font-mono text-[11px]">
-                      {formatDate(ann.publishedAt || ann.createdAt)}
-                    </span>
-                  </div>
-                  <h3 className="font-extrabold text-sm text-[#0F172A]">{ann.title}</h3>
-                  <p className="text-slate-600 leading-relaxed">{ann.message}</p>
-                </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[10px] font-bold uppercase text-slate-500 tracking-wider">
+                  <th className="py-3 px-4">Title & Preview</th>
+                  <th className="py-3 px-4">Target Audience</th>
+                  <th className="py-3 px-4">Created Date</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {announcements.map((a) => {
+                  const isExpired = a.status === 'archived' || (a.expiryDate && new Date(a.expiryDate) < new Date());
+                  return (
+                    <tr key={a._id} className="hover:bg-slate-50/60 transition-colors">
+                      {/* Title & Preview */}
+                      <td className="py-3.5 px-4 max-w-sm">
+                        <p className="font-bold text-[#0F172A] truncate text-xs">{a.title}</p>
+                        <p className="text-[11px] text-slate-500 truncate mt-0.5">{a.message}</p>
+                      </td>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <span
-                    className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded border ${
-                      ann.status === 'published' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'
-                    }`}
-                  >
-                    {ann.status}
-                  </span>
-                  {ann.status !== 'archived' && (
-                    <button
-                      type="button"
-                      onClick={() => handleArchive(ann._id)}
-                      className="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 rounded-lg text-xs font-bold transition-all"
-                    >
-                      Archive
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))}
+                      {/* Target Audience */}
+                      <td className="py-3.5 px-4">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                          <FiUsers className="w-3 h-3" />
+                          {AUDIENCE_LABELS[a.targetAudience] || a.targetAudience || 'All Restaurants'}
+                        </span>
+                      </td>
+
+                      {/* Created Date */}
+                      <td className="py-3.5 px-4 font-mono text-[11px] text-slate-500">
+                        {formatDate(a.createdAt)}
+                      </td>
+
+                      {/* Status */}
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black uppercase border ${
+                            !isExpired
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-slate-100 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {!isExpired ? 'Active' : 'Expired'}
+                        </span>
+                      </td>
+
+                      {/* Action: Delete */}
+                      <td className="py-3.5 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAnnouncement(a._id)}
+                          title="Delete Announcement"
+                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                        >
+                          <FiTrash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </div>
 
       {/* Create Announcement Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 space-y-4">
+        <div className="fixed inset-0 bg-slate-900/60 z-60 flex items-center justify-center p-4 backdrop-blur-2xs">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-bold text-sm text-[#0F172A]">Broadcast Platform Announcement</h3>
-              <button onClick={() => setShowCreateModal(false)} className="text-slate-400 hover:text-slate-600">✕</button>
+              <h3 className="text-base font-black text-[#0F172A]">Broadcast Announcement</h3>
+              <button
+                type="button"
+                onClick={() => setShowCreateModal(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
+              >
+                <FiX className="w-5 h-5" />
+              </button>
             </div>
 
-            <form onSubmit={handleCreateAnnouncement} className="space-y-3 text-xs">
-              <div className="space-y-1">
-                <label className="font-bold text-slate-700 block">Announcement Headline</label>
+            <form onSubmit={handleCreateAnnouncement} className="space-y-3.5 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Announcement Title</label>
                 <input
                   type="text"
+                  placeholder="e.g. Scheduled Platform Upgrade / Route Maintenance"
                   value={form.title}
                   onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  placeholder="e.g. Scheduled Infrastructure Maintenance Window"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:bg-white focus:outline-none focus:border-blue-600"
                   required
                 />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Target Audience</label>
+                <select
+                  value={form.targetAudience}
+                  onChange={(e) => setForm({ ...form, targetAudience: e.target.value })}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:bg-white focus:outline-none focus:border-blue-600"
+                >
+                  <option value="everyone">All Restaurants</option>
+                  <option value="verified_only">Verified Only</option>
+                  <option value="trial_only">Trial Users Only</option>
+                  <option value="subscribed_only">Subscribed Restaurants Only</option>
+                </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <label className="font-bold text-slate-700 block">Announcement Type</label>
-                  <select
-                    value={form.type}
-                    onChange={(e) => setForm({ ...form, type: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                  >
-                    <option value="platform_update">Platform Update</option>
-                    <option value="maintenance">Maintenance</option>
-                    <option value="offer">Special Offer</option>
-                    <option value="feature_release">Feature Release</option>
-                    <option value="emergency">Emergency Notice</option>
-                  </select>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Publish Date</label>
+                  <input
+                    type="date"
+                    value={form.publishDate}
+                    onChange={(e) => setForm({ ...form, publishDate: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:bg-white focus:outline-none focus:border-blue-600"
+                  />
                 </div>
-
-                <div className="space-y-1">
-                  <label className="font-bold text-slate-700 block">Target Audience</label>
-                  <select
-                    value={form.targetAudience}
-                    onChange={(e) => setForm({ ...form, targetAudience: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                  >
-                    <option value="everyone">All Restaurants</option>
-                    <option value="specific_plan">Specific SaaS Plan</option>
-                  </select>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Expiry Date (Optional)</label>
+                  <input
+                    type="date"
+                    value={form.expiryDate}
+                    onChange={(e) => setForm({ ...form, expiryDate: e.target.value })}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:bg-white focus:outline-none focus:border-blue-600"
+                  />
                 </div>
               </div>
 
-              <div className="space-y-1">
-                <label className="font-bold text-slate-700 block">Broadcast Message Content</label>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Description / Content</label>
                 <textarea
+                  rows={4}
+                  placeholder="Enter full announcement details for restaurant owners..."
                   value={form.message}
                   onChange={(e) => setForm({ ...form, message: e.target.value })}
-                  placeholder="Enter full announcement details visible on all restaurant operator dashboards..."
-                  rows={4}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:bg-white focus:outline-none focus:border-blue-600"
                   required
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl font-bold"
+                  className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl font-bold text-slate-700"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creating}
-                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold disabled:opacity-50 flex items-center gap-1.5"
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold shadow-xs flex items-center gap-1.5"
                 >
                   <FiSend className="w-3.5 h-3.5" />
-                  {creating ? 'Broadcasting...' : 'Broadcast Now'}
+                  {creating ? 'Broadcasting...' : 'Broadcast Announcement'}
                 </button>
               </div>
             </form>
@@ -264,4 +324,4 @@ export const Announcements = () => {
     </div>
   );
 };
-
+export default Announcements;

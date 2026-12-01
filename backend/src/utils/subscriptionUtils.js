@@ -146,9 +146,16 @@ export const getSubscriptionState = (restaurantOrSub, createdAtDate = null) => {
     }
   }
 
+  const subStartDate = sub.subscriptionStartDate || sub.subscriptionStart ? new Date(sub.subscriptionStartDate || sub.subscriptionStart) : null;
+  const subEndDate = sub.subscriptionEndDate || sub.subscriptionEnd ? new Date(sub.subscriptionEndDate || sub.subscriptionEnd) : null;
+
   const renewalRequired =
     effectiveStatus === 'expired' ||
     (effectiveStatus === 'active' && daysUntilRenewal <= 7);
+
+  const daysRemaining = isTrialActive
+    ? displayDaysRemaining
+    : (isSubscriptionActive ? daysUntilRenewal : 0);
 
   return {
     planName: 'Craviti Pro',
@@ -160,16 +167,19 @@ export const getSubscriptionState = (restaurantOrSub, createdAtDate = null) => {
     trialStartDate: trialStartDate.toISOString(),
     trialEndDate: trialEndDate.toISOString(),
     trialEndsAt: trialEndDate.toISOString(), // alias for compatibility
-    subscriptionStart: sub.subscriptionStart ? new Date(sub.subscriptionStart).toISOString() : null,
-    subscriptionEnd: sub.subscriptionEnd ? new Date(sub.subscriptionEnd).toISOString() : null,
-    nextBillingDate: sub.nextBillingDate ? new Date(sub.nextBillingDate).toISOString() : null,
+    subscriptionStartDate: subStartDate ? subStartDate.toISOString() : null,
+    subscriptionEndDate: subEndDate ? subEndDate.toISOString() : null,
+    subscriptionStart: subStartDate ? subStartDate.toISOString() : null, // alias for compatibility
+    subscriptionEnd: subEndDate ? subEndDate.toISOString() : null, // alias for compatibility
+    nextBillingDate: sub.nextBillingDate ? new Date(sub.nextBillingDate).toISOString() : (subEndDate ? subEndDate.toISOString() : null),
     remainingMilliseconds,
     remainingDays,
     remainingHours,
     remainingMinutes,
     remainingSeconds,
-    trialDaysRemaining: effectiveStatus === 'trial' ? displayDaysRemaining : 0,
-    trialRemainingDays: effectiveStatus === 'trial' ? displayDaysRemaining : 0,
+    trialDaysRemaining: isTrialActive ? displayDaysRemaining : 0,
+    trialRemainingDays: isTrialActive ? displayDaysRemaining : 0,
+    daysRemaining,
     isTrialActive,
     isSubscriptionActive,
     canAccessFeatures,

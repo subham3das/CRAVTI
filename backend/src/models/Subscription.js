@@ -60,7 +60,23 @@ const subscriptionSchema = new mongoose.Schema(
     },
     currentPeriodEnd: {
       type: Date,
-      default: () => new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      default: () => new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
+    },
+    trialStartDate: {
+      type: Date,
+      default: null,
+    },
+    trialEndDate: {
+      type: Date,
+      default: null,
+    },
+    subscriptionStartDate: {
+      type: Date,
+      default: null,
+    },
+    subscriptionEndDate: {
+      type: Date,
+      default: null,
     },
     features: {
       analyticsAccess: { type: Boolean, default: false },

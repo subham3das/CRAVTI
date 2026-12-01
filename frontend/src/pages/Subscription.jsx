@@ -22,7 +22,7 @@ import {
   renewSubscriptionApi,
   cancelSubscriptionApi,
 } from '../services/subscriptionService';
-import { formatCurrency } from '../utils/formatters';
+import { formatCurrency, formatDate, formatDateTime } from '../utils/formatters';
 import toast from '../utils/toast';
 
 const CRAVITI_PRO_FEATURES = [
@@ -166,14 +166,14 @@ export const Subscription = () => {
     }
   };
 
-  const sub = subData?.subscription || restaurant?.subscription;
-  const status = sub?.status || 'trial';
-  const isActive = status === 'active';
+  const subState = subData?.subscriptionState || subData?.subscription || restaurant?.subscriptionState || restaurant?.subscription || {};
+  const status = subState.status || 'trial';
+  const isActive = subState.isSubscriptionActive || status === 'active';
   const isExpired = status === 'expired' || status === 'cancelled' || status === 'halted' || status === 'suspended';
-  const isTrial = status === 'trial' && !isExpired;
-  const trialDays = sub?.trialDaysRemaining ?? 0;
-  const renewalRequired = sub?.renewalRequired || (sub?.daysUntilRenewal !== undefined && sub.daysUntilRenewal <= 7);
-  const nextBillingDate = sub?.nextBillingDate || sub?.subscriptionEnd;
+  const isTrial = subState.isTrialActive || (status === 'trial' && !isExpired);
+  const trialDays = subState.trialDaysRemaining ?? subState.daysRemaining ?? 0;
+  const renewalRequired = subState.renewalRequired || (subState.daysUntilRenewal !== undefined && subState.daysUntilRenewal <= 7);
+  const nextBillingDate = subState.nextBillingDate || subState.subscriptionEndDate || subState.subscriptionEnd;
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-5 space-y-5">
@@ -227,18 +227,54 @@ export const Subscription = () => {
                 {isActive ? 'Subscription Active' : isTrial ? 'Free Trial Active' : 'Subscription Expired'}
               </span>
               <span className="text-xs text-slate-500">
-                Plan: <strong className="text-slate-800 font-semibold">{sub?.planName || 'Craviti Pro'}</strong>
+                Plan: <strong className="text-slate-800 font-semibold">{subState.planName || 'Craviti Pro'}</strong>
               </span>
             </div>
           </div>
         </div>
 
-        {isTrial && sub?.trialEndDate && (
-          <div className="text-left sm:text-right text-xs text-slate-500">
-            <span>Trial Valid Until: </span>
-            <strong className="text-slate-800 font-semibold">
-              {new Date(sub.trialEndDate).toLocaleDateString()}
-            </strong>
+        {/* Canonical Dates Display */}
+        {isTrial && subState.trialEndDate && (
+          <div className="text-left sm:text-right text-xs text-slate-600 bg-amber-50/80 p-2.5 rounded-xl border border-amber-200/80 space-y-0.5">
+            <div>
+              <span className="text-slate-400 font-medium">Started: </span>
+              <strong className="text-slate-800 font-bold font-mono">
+                {formatDateTime(subState.trialStartDate)}
+              </strong>
+            </div>
+            <div>
+              <span className="text-slate-400 font-medium">Ends: </span>
+              <strong className="text-amber-800 font-bold font-mono">
+                {formatDateTime(subState.trialEndDate)}
+              </strong>
+            </div>
+            <div className="text-[10px] text-amber-700 font-black uppercase tracking-wider pt-0.5">
+              ⏱ {trialDays} Days Remaining
+            </div>
+          </div>
+        )}
+
+        {isActive && (subState.subscriptionStartDate || subState.subscriptionEndDate) && (
+          <div className="text-left sm:text-right text-xs text-slate-600 bg-emerald-50/80 p-2.5 rounded-xl border border-emerald-200/80 space-y-0.5">
+            {subState.subscriptionStartDate && (
+              <div>
+                <span className="text-slate-400 font-medium">Started: </span>
+                <strong className="text-slate-800 font-bold font-mono">
+                  {formatDateTime(subState.subscriptionStartDate)}
+                </strong>
+              </div>
+            )}
+            {subState.subscriptionEndDate && (
+              <div>
+                <span className="text-slate-400 font-medium">Expires: </span>
+                <strong className="text-emerald-800 font-bold font-mono">
+                  {formatDateTime(subState.subscriptionEndDate)}
+                </strong>
+              </div>
+            )}
+            <div className="text-[10px] text-emerald-700 font-black uppercase tracking-wider pt-0.5">
+              ✓ Active Subscriber ({subState.daysRemaining || 30} Days Left)
+            </div>
           </div>
         )}
       </div>
@@ -323,8 +359,8 @@ export const Subscription = () => {
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                 Next Billing Date
               </span>
-              <span className="text-xs font-bold text-slate-800 mt-0.5 block">
-                {nextBillingDate ? new Date(nextBillingDate).toLocaleDateString() : 'Auto-renewing'}
+              <span className="text-xs font-bold text-slate-800 mt-0.5 block font-mono">
+                {nextBillingDate ? formatDateTime(nextBillingDate) : 'Auto-renewing'}
               </span>
             </div>
 
@@ -332,8 +368,10 @@ export const Subscription = () => {
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                 Renewal Date
               </span>
-              <span className="text-xs font-bold text-slate-800 mt-0.5 block">
-                {subData?.subscriptionEnd ? new Date(subData.subscriptionEnd).toLocaleDateString() : 'Active'}
+              <span className="text-xs font-bold text-slate-800 mt-0.5 block font-mono">
+                {(subState.subscriptionEndDate || subState.subscriptionEnd)
+                  ? formatDateTime(subState.subscriptionEndDate || subState.subscriptionEnd)
+                  : 'Active'}
               </span>
             </div>
 
@@ -341,8 +379,8 @@ export const Subscription = () => {
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                 Subscription ID
               </span>
-              <span className="text-[11px] font-mono font-bold text-slate-800 mt-0.5 block truncate" title={subData?.razorpaySubscriptionId || 'N/A'}>
-                {subData?.razorpaySubscriptionId || 'CRAVITI-PRO-DIRECT'}
+              <span className="text-[11px] font-mono font-bold text-slate-800 mt-0.5 block truncate" title={subState.razorpaySubscriptionId || 'N/A'}>
+                {subState.razorpaySubscriptionId || 'CRAVITI-PRO-DIRECT'}
               </span>
             </div>
           </div>

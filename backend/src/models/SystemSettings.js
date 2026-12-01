@@ -40,6 +40,34 @@ const systemSettingsSchema = new mongoose.Schema(
       default: '+91 98765 43210',
       trim: true,
     },
+    platformWebsite: {
+      type: String,
+      default: 'https://craviti.com',
+      trim: true,
+    },
+    subscriptionPriceYearly: {
+      type: Number,
+      default: 699,
+    },
+    trialPeriodDays: {
+      type: Number,
+      default: 14,
+    },
+    termsOfServiceLink: {
+      type: String,
+      default: 'https://craviti.com/terms',
+      trim: true,
+    },
+    privacyPolicyLink: {
+      type: String,
+      default: 'https://craviti.com/privacy',
+      trim: true,
+    },
+    refundPolicyLink: {
+      type: String,
+      default: 'https://craviti.com/refund',
+      trim: true,
+    },
     receiptFooter: {
       type: String,
       default: 'Powered by Craviti - Smart QR Dining',

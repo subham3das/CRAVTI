@@ -68,6 +68,8 @@ import {
 } from '../controllers/adminSettlementController.js';
 import { getAdminPayments, refundPayment } from '../controllers/paymentController.js';
 import { adminProtect, requireAdminRole, requirePermission } from '../middleware/adminAuthMiddleware.js';
+import { upload } from '../middleware/uploadMiddleware.js';
+import { uploadAttachment } from '../controllers/ticketController.js';
 import { authLimiter } from '../middleware/rateLimiter.js';
 import { ADMIN_ROLES, PERMISSIONS } from '../constants/adminConstants.js';
 
@@ -87,8 +89,8 @@ router.get('/auth/me', getAdminProfile);
 router.put('/auth/profile', updateAdminProfile);
 router.patch('/auth/profile', updateAdminProfile);
 
-// Phase 3 Module 1: Upgraded Platform Business Dashboard
-router.get('/dashboard', getBusinessDashboard);
+// Craviti Admin V2 Platform Dashboard
+router.get('/dashboard', getAdminDashboard);
 
 // Global Categorized Search (Module 8)
 router.get('/search', globalSearch);
@@ -122,6 +124,7 @@ router.get('/support/tickets', requirePermission(PERMISSIONS.SUPPORT_MANAGE), ge
 router.post('/support/tickets', requirePermission(PERMISSIONS.SUPPORT_MANAGE), createSupportTicket);
 router.post('/support/tickets/:ticketId/reply', requirePermission(PERMISSIONS.SUPPORT_MANAGE), replySupportTicket);
 router.patch('/support/tickets/:ticketId/status', requirePermission(PERMISSIONS.SUPPORT_MANAGE), updateSupportTicketStatus);
+router.post('/support/upload', upload.single('attachment'), uploadAttachment);
 
 // Announcement Center (Module 6)
 router.get('/announcements', requirePermission(PERMISSIONS.ANNOUNCEMENTS_MANAGE), getAnnouncements);

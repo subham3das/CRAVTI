@@ -87,7 +87,7 @@ export const cancelSubscription = asyncHandler(async (req, res) => {
  * Authenticated Restaurant endpoint to retrieve status & entitlements
  */
 export const getSubscriptionStatus = asyncHandler(async (req, res) => {
-  const restaurantId = req.restaurant?._id || req.user?.restaurantId;
+  const restaurantId = req.restaurant?._id || req.user?.restaurantId || req.restaurantId;
 
   const status = await getSubscriptionStatusService(restaurantId);
 

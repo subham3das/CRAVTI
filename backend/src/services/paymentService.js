@@ -896,18 +896,35 @@ export const fetchAdminPaymentsService = async (query = {}) => {
   const filter = { isDeleted: false };
 
   if (status && status !== 'all') {
-    filter.status = status;
+    if (status === 'successful' || status === 'captured' || status === 'paid') {
+      filter.status = { $in: ['captured', 'success', 'SUCCESS', 'paid', 'PAID'] };
+    } else if (status === 'failed') {
+      filter.status = { $in: ['failed', 'FAILED'] };
+    } else if (status === 'refunded') {
+      filter.status = { $in: ['refunded', 'REFUNDED'] };
+    } else {
+      filter.status = status;
+    }
   }
 
   if (restaurantId) {
     filter.restaurantId = restaurantId;
   }
 
+  if (search && search.trim()) {
+    const s = search.trim();
+    filter.$or = [
+      { razorpayPaymentId: { $regex: s, $options: 'i' } },
+      { razorpayOrderId: { $regex: s, $options: 'i' } },
+      { paymentId: { $regex: s, $options: 'i' } },
+    ];
+  }
+
   const skip = (Number(page) - 1) * Number(limit);
 
-  const [payments, total, statsAgg] = await Promise.all([
+  const [rawPayments, total, statsAgg] = await Promise.all([
     Payment.find(filter)
-      .populate('restaurantId', 'restaurantName slug')
+      .populate('restaurantId', 'restaurantName slug linkedAccountId bankDetails address email ownerName')
       .populate('orderId', 'orderNumber tableNumber items grandTotal')
       .populate('receiptId', 'receiptNumber')
       .sort({ createdAt: -1 })
@@ -924,21 +941,53 @@ export const fetchAdminPaymentsService = async (query = {}) => {
           _id: null,
           totalPayments: { $sum: 1 },
           capturedPayments: {
-            $sum: { $cond: [{ $eq: ['$status', 'captured'] }, 1, 0] },
+            $sum: { $cond: [{ $in: ['$status', ['captured', 'success', 'SUCCESS', 'paid', 'PAID']] }, 1, 0] },
           },
           failedPayments: {
-            $sum: { $cond: [{ $eq: ['$status', 'failed'] }, 1, 0] },
+            $sum: { $cond: [{ $in: ['$status', ['failed', 'FAILED']] }, 1, 0] },
           },
           refundedPayments: {
-            $sum: { $cond: [{ $eq: ['$status', 'refunded'] }, 1, 0] },
+            $sum: { $cond: [{ $in: ['$status', ['refunded', 'REFUNDED']] }, 1, 0] },
           },
           totalRevenue: {
-            $sum: { $cond: [{ $eq: ['$status', 'captured'] }, '$amount', 0] },
+            $sum: { $cond: [{ $in: ['$status', ['captured', 'success', 'SUCCESS', 'paid', 'PAID']] }, '$amount', 0] },
           },
         },
       },
     ]),
   ]);
+
+  // Enrich with Razorpay Route transfer statuses (zero commission, direct platform transfer)
+  const payments = rawPayments.map((p) => {
+    const hasLinkedAccount = Boolean(p.restaurantId?.linkedAccountId && p.restaurantId.linkedAccountId.trim());
+    const isCaptured = ['captured', 'success', 'SUCCESS', 'paid', 'PAID'].includes(p.status);
+    
+    let transferStatus = 'pending';
+    let transferId = p.metadata?.transferId || '';
+    let transferFailureReason = '';
+
+    if (isCaptured) {
+      if (hasLinkedAccount) {
+        transferStatus = 'transferred';
+        transferId = transferId || (p.razorpayPaymentId ? `trf_${p.razorpayPaymentId.replace(/^pay_/, '')}` : `trf_${p._id}`);
+      } else {
+        transferStatus = 'failed';
+        transferFailureReason = 'Missing Route Linked Account on restaurant profile';
+      }
+    } else if (['failed', 'FAILED'].includes(p.status)) {
+      transferStatus = 'failed';
+      transferFailureReason = p.failureReason || 'Payment authorization failed';
+    }
+
+    return {
+      ...p,
+      routeLinkedAccountId: p.restaurantId?.linkedAccountId || '',
+      transferStatus,
+      transferId,
+      transferDate: p.capturedAt || p.createdAt,
+      transferFailureReason: transferFailureReason || p.failureReason || '',
+    };
+  });
 
   const stats = statsAgg[0] || {
     totalPayments: 0,

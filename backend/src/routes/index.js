@@ -20,6 +20,7 @@ import subscriptionRoutes from './subscriptionRoutes.js';
 import webhookRoutes from './webhookRoutes.js';
 import adminFinanceRoutes from './adminFinanceRoutes.js';
 import restaurantFinanceRoutes from './restaurantFinanceRoutes.js';
+import ticketRoutes from './ticketRoutes.js';
 import {
   getPlatformRevenueStats,
   getPlatformSubscriptions,
@@ -54,6 +55,8 @@ router.use('/notifications', notificationRoutes);
 router.use('/subscription', subscriptionRoutes);
 router.use('/webhooks', webhookRoutes);
 router.use('/finance', restaurantFinanceRoutes);
+router.use('/tickets', ticketRoutes);
+router.use('/support/tickets', ticketRoutes);
 
 // Public Contact Form Endpoint (SMTP Dispatched to contactcraviti@gmail.com)
 router.post('/contact', submitContactInquiry);

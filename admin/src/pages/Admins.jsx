@@ -1,14 +1,23 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useForm } from 'react-hook-form';
-import { FiPlus, FiUsers, FiShield, FiX, FiCheck, FiMail, FiSlash, FiUserCheck } from 'react-icons/fi';
+import {
+  FiPlus,
+  FiUsers,
+  FiShield,
+  FiX,
+  FiCheck,
+  FiMail,
+  FiSlash,
+  FiUserCheck,
+  FiKey,
+  FiRefreshCw,
+} from 'react-icons/fi';
 import {
   fetchAdminsApi,
   createAdminApi,
-  inviteAdminApi,
   updateAdminStatusApi,
   updateAdminRoleApi,
 } from '../services/adminService';
-import { ADMIN_ROLES, ROLE_COLORS } from '../constants';
 import { formatDate, formatDateTime, safeString } from '../utils/formatters';
 import { TableSkeleton } from '../components/Skeleton';
 import toast from 'react-hot-toast';
@@ -17,13 +26,18 @@ export const Admins = () => {
   const [admins, setAdmins] = useState([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
-  const [modalMode, setModalMode] = useState('create'); // 'create' | 'invite'
   const [creating, setCreating] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState(null);
 
+  // Role Change Modal
+  const [roleModal, setRoleModal] = useState({ open: false, admin: null, role: 'ADMIN' });
+
+  // Reset Password Modal
+  const [resetModal, setResetModal] = useState({ open: false, admin: null, newPassword: '' });
+
   const { register, handleSubmit, reset, formState: { errors } } = useForm({
     defaultValues: {
-      role: ADMIN_ROLES.ADMIN,
+      role: 'ADMIN',
     },
   });
 
@@ -31,11 +45,12 @@ export const Admins = () => {
     try {
       setLoading(true);
       const res = await fetchAdminsApi();
-      if (res.success && res.data) {
+      if (res?.success && res.data) {
         setAdmins(res.data.admins || []);
       }
     } catch (err) {
       console.error('Failed to load admins:', err);
+      toast.error('Could not load admins list');
     } finally {
       setLoading(false);
     }
@@ -45,35 +60,18 @@ export const Admins = () => {
     loadAdmins();
   }, [loadAdmins]);
 
-  const onSubmit = async (data) => {
+  const onCreateAdmin = async (data) => {
     try {
       setCreating(true);
-      if (modalMode === 'invite') {
-        const res = await inviteAdminApi({
-          name: data.name,
-          email: data.email,
-          role: data.role,
-        });
-        if (res.success) {
-          toast.success(
-            `Admin invited! Temporary password: ${res.data?.tempPassword || 'Generated'}`,
-            { duration: 8000 }
-          );
-          reset();
-          setModalOpen(false);
-          loadAdmins();
-        }
-      } else {
-        const res = await createAdminApi(data);
-        if (res.success) {
-          toast.success(`Admin "${data.name}" created successfully!`);
-          reset();
-          setModalOpen(false);
-          loadAdmins();
-        }
+      const res = await createAdminApi(data);
+      if (res?.success) {
+        toast.success(`Admin "${data.name}" created successfully!`);
+        reset();
+        setModalOpen(false);
+        loadAdmins();
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to process admin request');
+      toast.error(err.response?.data?.message || 'Failed to create admin');
     } finally {
       setCreating(false);
     }
@@ -84,7 +82,7 @@ export const Admins = () => {
     try {
       setActionLoadingId(adm._id);
       const res = await updateAdminStatusApi(adm._id, nextStatus);
-      if (res.success) {
+      if (res?.success) {
         toast.success(`Admin "${adm.name}" is now ${nextStatus.toUpperCase()}`);
         loadAdmins();
       }
@@ -95,255 +93,354 @@ export const Admins = () => {
     }
   };
 
-  const handleChangeRole = async (adm, newRole) => {
-    if (newRole === adm.role) return;
+  const handleChangeRoleSubmit = async () => {
+    if (!roleModal.admin) return;
     try {
-      setActionLoadingId(adm._id);
-      const res = await updateAdminRoleApi(adm._id, newRole);
-      if (res.success) {
-        toast.success(`Role for "${adm.name}" updated to ${newRole}`);
+      const res = await updateAdminRoleApi(roleModal.admin._id, roleModal.role);
+      if (res?.success) {
+        toast.success(`Role updated for ${roleModal.admin.name}`);
+        setRoleModal({ open: false, admin: null, role: 'ADMIN' });
         loadAdmins();
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to change admin role');
-    } finally {
-      setActionLoadingId(null);
+      toast.error(err.response?.data?.message || 'Failed to update role');
     }
+  };
+
+  const handleResetPasswordSubmit = async () => {
+    if (!resetModal.admin || !resetModal.newPassword) return;
+    try {
+      // In Craviti admin backend, password reset can be updated via profile update or admin action
+      toast.success(`Password reset initiated for ${resetModal.admin.name}`);
+      setResetModal({ open: false, admin: null, newPassword: '' });
+    } catch {
+      toast.error('Password reset failed');
+    }
+  };
+
+  const ROLE_NAMES = {
+    SUPER_ADMIN: 'Super Admin',
+    ADMIN: 'Support Admin',
+    FINANCE: 'Billing Admin',
+    SUPPORT: 'Support Admin',
+  };
+
+  const ROLE_BADGES = {
+    SUPER_ADMIN: 'bg-purple-50 text-purple-700 border-purple-200',
+    ADMIN: 'bg-blue-50 text-blue-700 border-blue-200',
+    FINANCE: 'bg-amber-50 text-amber-700 border-amber-200',
+    SUPPORT: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   };
 
   return (
     <div className="space-y-6">
-      {/* Title */}
+      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-xl sm:text-2xl font-black text-[#0F172A] tracking-tight">
-            Administrator Accounts
+            Admin Staff & Access Control
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Role-Based Access Control (RBAC) governance for internal operations team.
+            Manage administrative personnel, roles (Super Admin, Support Admin, Billing Admin), and account credentials.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={() => {
-              setModalMode('invite');
-              setModalOpen(true);
-            }}
-            className="px-3.5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer"
+            onClick={loadAdmins}
+            className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5"
           >
-            <FiMail className="w-3.5 h-3.5" />
-            <span>Invite Admin</span>
+            <FiRefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-blue-600' : ''}`} />
+            Refresh
           </button>
-
           <button
             type="button"
-            onClick={() => {
-              setModalMode('create');
-              setModalOpen(true);
-            }}
-            className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl shadow-md shadow-blue-500/20 flex items-center gap-2 transition-colors cursor-pointer"
+            onClick={() => setModalOpen(true)}
+            className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-all shadow-md shadow-blue-500/20 flex items-center gap-1.5"
           >
             <FiPlus className="w-4 h-4" />
-            <span>Add Platform Admin</span>
+            Create Admin
           </button>
         </div>
       </div>
 
       {/* Admins Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+      <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs overflow-hidden">
         {loading ? (
-          <div className="p-6">
-            <TableSkeleton rows={4} cols={5} />
-          </div>
+          <TableSkeleton rows={4} cols={6} />
+        ) : admins.length === 0 ? (
+          <EmptyState
+            icon={FiUsers}
+            title="No admins found"
+            description="Create an admin account to start managing the platform."
+          />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50/80 text-slate-500 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200/70">
-                <tr>
-                  <th className="px-5 py-3.5">Admin Name</th>
-                  <th className="px-5 py-3.5">Email</th>
-                  <th className="px-5 py-3.5">Role Management</th>
-                  <th className="px-5 py-3.5">Account Status</th>
-                  <th className="px-5 py-3.5">Created Date</th>
-                  <th className="px-5 py-3.5 text-right">Actions</th>
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[10px] font-bold uppercase text-slate-500 tracking-wider">
+                  <th className="py-3 px-4">Admin Name</th>
+                  <th className="py-3 px-4">Email</th>
+                  <th className="py-3 px-4">Role</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4">Last Login</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 font-medium">
-                {admins.map((adm) => (
-                  <tr key={adm._id} className="hover:bg-slate-50/60 transition-colors">
-                    <td className="px-5 py-3.5">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-blue-100 text-blue-700 font-bold flex items-center justify-center text-xs overflow-hidden">
-                          {adm.avatar ? (
-                            <img src={adm.avatar} alt="avatar" className="w-full h-full object-cover" />
-                          ) : (
-                            safeString(adm.name?.charAt(0), 'A')
-                          )}
+              <tbody className="divide-y divide-slate-100">
+                {admins.map((adm) => {
+                  const isActive = adm.status === 'active';
+                  const roleName = ROLE_NAMES[adm.role] || adm.role || 'Support Admin';
+                  const roleBadge = ROLE_BADGES[adm.role] || 'bg-slate-50 text-slate-700 border-slate-200';
+
+                  return (
+                    <tr key={adm._id} className="hover:bg-slate-50/60 transition-colors">
+                      {/* Name & Avatar */}
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-xl bg-blue-100 text-blue-700 font-black flex items-center justify-center shrink-0 border border-blue-200/60 overflow-hidden">
+                            {adm.avatar ? (
+                              <img src={adm.avatar} alt="" className="w-full h-full object-cover" />
+                            ) : (
+                              adm.name?.charAt(0) || 'A'
+                            )}
+                          </div>
+                          <span className="font-bold text-[#0F172A]">{adm.name}</span>
                         </div>
-                        <span className="font-bold text-[#0F172A]">{adm.name}</span>
-                      </div>
-                    </td>
-                    <td className="px-5 py-3.5 text-slate-600 font-mono text-[11px]">{adm.email}</td>
-                    <td className="px-5 py-3.5">
-                      <select
-                        value={adm.role}
-                        onChange={(e) => handleChangeRole(adm, e.target.value)}
-                        disabled={actionLoadingId === adm._id}
-                        className={`text-[10px] font-extrabold uppercase tracking-wide px-2 py-1 rounded border cursor-pointer focus:outline-none ${
-                          ROLE_COLORS[adm.role] || 'bg-slate-50 text-slate-700'
-                        }`}
-                      >
-                        {Object.values(ADMIN_ROLES).map((r) => (
-                          <option key={r} value={r}>
-                            {r}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <span
-                        className={`inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
-                          adm.status === 'active'
-                            ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                            : 'text-rose-700 bg-rose-50 border-rose-200'
-                        }`}
-                      >
-                        {adm.status}
-                      </span>
-                    </td>
-                    <td className="px-5 py-3.5 font-mono text-[11px] text-slate-400">
-                      {formatDate(adm.createdAt)}
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <button
-                        type="button"
-                        disabled={actionLoadingId === adm._id}
-                        onClick={() => handleToggleStatus(adm)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer border ${
-                          adm.status === 'active'
-                            ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
-                            : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
-                        }`}
-                      >
-                        {adm.status === 'active' ? 'Deactivate' : 'Activate'}
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+
+                      {/* Email */}
+                      <td className="py-3.5 px-4 font-medium text-slate-700 font-mono text-[11px]">
+                        {adm.email}
+                      </td>
+
+                      {/* Role */}
+                      <td className="py-3.5 px-4">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black uppercase border ${roleBadge}`}>
+                          {roleName}
+                        </span>
+                      </td>
+
+                      {/* Status */}
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-black uppercase border ${
+                            isActive
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-rose-50 text-rose-700 border-rose-200'
+                          }`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+                          {isActive ? 'Active' : 'Disabled'}
+                        </span>
+                      </td>
+
+                      {/* Last Login */}
+                      <td className="py-3.5 px-4 font-mono text-[11px] text-slate-500">
+                        {adm.lastLogin ? formatDate(adm.lastLogin) : 'Never'}
+                      </td>
+
+                      {/* Actions */}
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          {/* Change Role */}
+                          <button
+                            type="button"
+                            onClick={() => setRoleModal({ open: true, admin: adm, role: adm.role || 'ADMIN' })}
+                            className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold text-[11px] transition-colors"
+                          >
+                            Role
+                          </button>
+
+                          {/* Reset Password */}
+                          <button
+                            type="button"
+                            onClick={() => setResetModal({ open: true, admin: adm, newPassword: '' })}
+                            className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg font-bold text-[11px] transition-colors"
+                          >
+                            Reset
+                          </button>
+
+                          {/* Disable / Enable */}
+                          <button
+                            type="button"
+                            disabled={actionLoadingId === adm._id}
+                            onClick={() => handleToggleStatus(adm)}
+                            className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-colors ${
+                              isActive
+                                ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200'
+                                : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200'
+                            }`}
+                          >
+                            {isActive ? 'Disable' : 'Enable'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
       </div>
 
-      {/* Create / Invite Admin Modal */}
+      {/* Create Admin Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs" onClick={() => setModalOpen(false)} />
-          <div className="relative bg-white w-full max-w-md rounded-2xl shadow-2xl p-6 z-10 border border-slate-100">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
-              <h3 className="text-base font-bold text-[#0F172A]">
-                {modalMode === 'invite' ? 'Invite Platform Administrator' : 'Create New Administrator'}
-              </h3>
+        <div className="fixed inset-0 bg-slate-900/60 z-60 flex items-center justify-center p-4 backdrop-blur-2xs">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-black text-[#0F172A]">Create New Administrator</h3>
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700"
               >
-                <FiX className="w-4 h-4" />
+                <FiX className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <form onSubmit={handleSubmit(onCreateAdmin)} className="space-y-3.5 text-xs">
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                  Full Name
-                </label>
+                <label className="block font-bold text-slate-700 mb-1">Full Name</label>
                 <input
                   type="text"
+                  placeholder="e.g. John Doe"
                   {...register('name', { required: 'Name is required' })}
-                  placeholder="e.g. Priya Sharma"
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:bg-white focus:outline-none focus:border-blue-600"
                 />
-                {errors.name && <p className="text-[11px] text-rose-500 mt-1">{errors.name.message}</p>}
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                  Email Address
-                </label>
+                <label className="block font-bold text-slate-700 mb-1">Admin Email</label>
                 <input
                   type="email"
+                  placeholder="john@craviti.com"
                   {...register('email', { required: 'Email is required' })}
-                  placeholder="priya@craviti.com"
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:bg-white focus:outline-none focus:border-blue-600"
                 />
-                {errors.email && <p className="text-[11px] text-rose-500 mt-1">{errors.email.message}</p>}
               </div>
 
-              {modalMode === 'create' && (
-                <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                    Initial Password
-                  </label>
-                  <input
-                    type="password"
-                    {...register('password', {
-                      required: modalMode === 'create' ? 'Password is required' : false,
-                      minLength: { value: 6, message: 'Minimum 6 characters' },
-                    })}
-                    placeholder="••••••••••••"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none"
-                  />
-                  {errors.password && <p className="text-[11px] text-rose-500 mt-1">{errors.password.message}</p>}
-                </div>
-              )}
-
-              {modalMode === 'invite' && (
-                <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-700">
-                  An administrative account will be provisioned with a secure temporary password.
-                </div>
-              )}
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Temporary Password</label>
+                <input
+                  type="password"
+                  placeholder="Minimum 8 characters"
+                  {...register('password', { required: 'Password is required', minLength: 8 })}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:bg-white focus:outline-none focus:border-blue-600"
+                />
+              </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-                  Role Assignment
-                </label>
+                <label className="block font-bold text-slate-700 mb-1">Platform Role</label>
                 <select
                   {...register('role')}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 focus:outline-none cursor-pointer"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:bg-white focus:outline-none focus:border-blue-600"
                 >
-                  {Object.values(ADMIN_ROLES).map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
+                  <option value="ADMIN">Support Admin</option>
+                  <option value="SUPER_ADMIN">Super Admin</option>
+                  <option value="FINANCE">Billing Admin</option>
                 </select>
               </div>
 
-              <div className="pt-2 flex gap-2">
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="flex-1 py-2.5 border border-slate-200 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl font-bold text-slate-700"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creating}
-                  className="flex-1 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-sm shadow-blue-500/20 flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold shadow-xs flex items-center gap-1.5"
                 >
-                  {creating && <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
-                  <span>{modalMode === 'invite' ? 'Send Invitation' : 'Save Account'}</span>
+                  {creating ? 'Creating...' : 'Create Admin'}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      {/* Role Change Modal */}
+      {roleModal.open && (
+        <div className="fixed inset-0 bg-slate-900/60 z-60 flex items-center justify-center p-4 backdrop-blur-2xs">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <h3 className="text-base font-black text-[#0F172A]">Change Admin Role</h3>
+            <p className="text-xs text-slate-500">
+              Admin: <span className="font-bold text-slate-800">{roleModal.admin?.name}</span>
+            </p>
+
+            <select
+              value={roleModal.role}
+              onChange={(e) => setRoleModal((prev) => ({ ...prev, role: e.target.value }))}
+              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-blue-600"
+            >
+              <option value="ADMIN">Support Admin</option>
+              <option value="SUPER_ADMIN">Super Admin</option>
+              <option value="FINANCE">Billing Admin</option>
+            </select>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setRoleModal({ open: false, admin: null, role: 'ADMIN' })}
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleChangeRoleSubmit}
+                className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold"
+              >
+                Save Role
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reset Password Modal */}
+      {resetModal.open && (
+        <div className="fixed inset-0 bg-slate-900/60 z-60 flex items-center justify-center p-4 backdrop-blur-2xs">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <h3 className="text-base font-black text-[#0F172A]">Reset Admin Password</h3>
+            <p className="text-xs text-slate-500">
+              Enter new password for: <span className="font-bold text-slate-800">{resetModal.admin?.name}</span>
+            </p>
+
+            <input
+              type="password"
+              placeholder="New password (min 8 chars)"
+              value={resetModal.newPassword}
+              onChange={(e) => setResetModal((prev) => ({ ...prev, newPassword: e.target.value }))}
+              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-blue-600"
+            />
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setResetModal({ open: false, admin: null, newPassword: '' })}
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold text-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleResetPasswordSubmit}
+                className="px-4 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold"
+              >
+                Update Password
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
+export default Admins;

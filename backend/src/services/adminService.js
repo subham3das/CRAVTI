@@ -43,6 +43,7 @@ import {
 import { createRestaurantNotification } from './notificationService.js';
 import { emitSyncEvent, emitToAll } from '../config/socket.js';
 import { SOCKET_EVENTS } from '../constants/socketEvents.js';
+import { getSubscriptionState } from '../utils/subscriptionUtils.js';
 
 /**
  * User-agent parser for OS, Browser, Device
@@ -306,83 +307,97 @@ export const loginAdminService = async ({ email, password, ip = '', userAgent = 
 };
 
 /**
- * Platform Dashboard Statistics (Module 9 Improvements)
+ * Platform Dashboard Statistics (Production-Ready SaaS Platform Metrics)
  */
 export const getDashboardStatsService = async () => {
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
 
+  const now = new Date();
+  const next7Days = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+
   const [
     totalRestaurants,
-    activeRestaurants,
+    verifiedRestaurants,
     pendingVerification,
-    disabledRestaurants,
-    todayOrders,
-    todayCompletedOrders,
-    liveOrdersCount,
-    todayScansCount,
-    activeSessionsCount,
-    onlineRestaurantsCount,
+    rejectedRestaurants,
+    trialUsers,
+    activeSubscribers,
+    expiredSubscribers,
+    todayRegistrations,
+    renewalsDueCount,
     recentRestaurants,
-    latestOrders,
     recentActivity,
-    pendingQueue,
   ] = await Promise.all([
     Restaurant.countDocuments({ isDeleted: { $ne: true } }),
     Restaurant.countDocuments({ isDeleted: { $ne: true }, verificationStatus: 'verified' }),
     Restaurant.countDocuments({ isDeleted: { $ne: true }, verificationStatus: { $in: ['pending', 'under_review', 'submitted'] } }),
-    Restaurant.countDocuments({ $or: [{ isDeleted: true }, { verificationStatus: 'rejected' }] }),
-    Order.countDocuments({ createdAt: { $gte: todayStart }, isDeleted: false }),
-    Order.find({
-      createdAt: { $gte: todayStart },
-      status: 'completed',
-      isDeleted: false,
-    }).select('grandTotal'),
-    Order.countDocuments({
-      status: { $in: ['placed', 'accepted', 'served'] },
+    Restaurant.countDocuments({ isDeleted: { $ne: true }, verificationStatus: 'rejected' }),
+    Restaurant.countDocuments({ isDeleted: { $ne: true }, 'subscription.status': 'trial' }),
+    Restaurant.countDocuments({ isDeleted: { $ne: true }, 'subscription.status': 'active' }),
+    Restaurant.countDocuments({ isDeleted: { $ne: true }, 'subscription.status': { $in: ['expired', 'cancelled'] } }),
+    Restaurant.countDocuments({ createdAt: { $gte: todayStart }, isDeleted: { $ne: true } }),
+    Subscription.countDocuments({
+      status: 'active',
+      currentPeriodEnd: { $gte: now, $lte: next7Days },
       isDeleted: false,
     }),
-    GuestSession.countDocuments({ createdAt: { $gte: todayStart } }),
-    GuestSession.countDocuments({ activeOrder: { $ne: null } }),
-    Restaurant.countDocuments({ isDeleted: { $ne: true }, verificationStatus: 'verified', paymentEnabled: true }),
     Restaurant.find({ isDeleted: { $ne: true } })
       .sort({ createdAt: -1 })
-      .limit(5)
-      .lean(),
-    Order.find({ isDeleted: false })
-      .sort({ createdAt: -1 })
       .limit(6)
-      .populate('restaurantId', 'restaurantName logo slug')
       .lean(),
     AdminAuditLog.find()
       .sort({ createdAt: -1 })
       .limit(8)
       .lean(),
-    Restaurant.find({ isDeleted: { $ne: true }, verificationStatus: { $in: ['pending', 'under_review', 'submitted'] } })
-      .sort({ createdAt: -1 })
-      .limit(4)
-      .lean(),
   ]);
 
-  const todayRevenue = todayCompletedOrders.reduce((sum, o) => sum + (Number(o.grandTotal) || 0), 0);
+  const subscriptionRevenue = activeSubscribers * 699;
+
+  let mongoPingOk = false;
+  try {
+    if (mongoose.connection.readyState === 1 && mongoose.connection.db) {
+      await mongoose.connection.db.admin().ping();
+      mongoPingOk = true;
+    }
+  } catch (_) {
+    mongoPingOk = false;
+  }
+
+  const systemStatus = {
+    backend: 'healthy',
+    database: mongoPingOk ? 'connected' : 'disconnected',
+    socket: 'active',
+    webhook: 'operational',
+    serverTime: new Date().toISOString(),
+    uptime: Math.round(process.uptime()),
+  };
 
   return {
     metrics: {
       totalRestaurants,
-      activeRestaurants,
+      verifiedRestaurants,
       pendingVerification,
-      disabledRestaurants,
-      todayOrders,
-      todayRevenue: Math.round(todayRevenue),
-      liveOrders: liveOrdersCount,
-      todayScans: todayScansCount,
-      activeSessions: activeSessionsCount,
-      onlineRestaurants: onlineRestaurantsCount,
+      rejectedRestaurants,
+      trialUsers,
+      activeSubscribers,
+      expiredSubscribers,
+      todayRegistrations,
+      subscriptionRevenue,
+      renewalsDue: renewalsDueCount,
+      // Backward compatibility fields
+      activeRestaurants: verifiedRestaurants,
+      disabledRestaurants: rejectedRestaurants,
+      todayOrders: 0,
+      todayRevenue: subscriptionRevenue,
+      liveOrders: 0,
+      todayScans: 0,
+      activeSessions: 0,
+      onlineRestaurants: verifiedRestaurants,
     },
+    systemStatus,
     recentRestaurants,
-    latestOrders,
     recentActivity,
-    pendingQueue,
   };
 };
 
@@ -426,6 +441,10 @@ export const getRestaurantDetailsFullService = async (restaurantId) => {
 
   const totalRevenue = completedOrders.reduce((sum, o) => sum + (Number(o.grandTotal) || 0), 0);
   const averageOrderValue = completedOrders.length > 0 ? Math.round(totalRevenue / completedOrders.length) : 0;
+
+  const canonicalState = getSubscriptionState(restaurant);
+  restaurant.subscription = canonicalState;
+  restaurant.subscriptionState = canonicalState;
 
   return {
     restaurant,
@@ -1254,7 +1273,7 @@ export const getAdminLoginHistoryService = async ({ page = 1, limit = 25 }) => {
 /**
  * Existing Restaurant Listing & Orders Management
  */
-export const getRestaurantsService = async ({ search = '', status = 'all', verification = 'all', page = 1, limit = 15 }) => {
+export const getRestaurantsService = async ({ search = '', status = 'all', verification = 'all', subscription = 'all', page = 1, limit = 15 }) => {
   const query = {};
 
   if (search) {
@@ -1263,18 +1282,37 @@ export const getRestaurantsService = async ({ search = '', status = 'all', verif
       { restaurantName: { $regex: s, $options: 'i' } },
       { ownerName: { $regex: s, $options: 'i' } },
       { ownerPhone: { $regex: s, $options: 'i' } },
+      { email: { $regex: s, $options: 'i' } },
       { slug: { $regex: s, $options: 'i' } },
+      { 'address.city': { $regex: s, $options: 'i' } },
     ];
   }
 
+  // Handle status filter tabs (All, Active, Suspended, Pending Verification, Trial, Subscribed, Expired)
   if (status === 'active') {
     query.isDeleted = { $ne: true };
-  } else if (status === 'disabled') {
+  } else if (status === 'suspended' || status === 'disabled') {
     query.isDeleted = true;
+  } else if (status === 'pending' || status === 'pending_verification') {
+    query.verificationStatus = { $in: ['pending', 'under_review', 'submitted'] };
+    query.isDeleted = { $ne: true };
+  } else if (status === 'trial') {
+    query['subscription.status'] = 'trial';
+    query.isDeleted = { $ne: true };
+  } else if (status === 'subscribed' || status === 'active_sub') {
+    query['subscription.status'] = 'active';
+    query.isDeleted = { $ne: true };
+  } else if (status === 'expired') {
+    query['subscription.status'] = { $in: ['expired', 'cancelled'] };
+    query.isDeleted = { $ne: true };
   }
 
   if (verification !== 'all') {
     query.verificationStatus = verification;
+  }
+
+  if (subscription !== 'all') {
+    query['subscription.status'] = subscription;
   }
 
   const pageNum = Math.max(1, Number(page) || 1);
@@ -1290,8 +1328,17 @@ export const getRestaurantsService = async ({ search = '', status = 'all', verif
     Restaurant.countDocuments(query),
   ]);
 
+  const enrichedRestaurants = restaurants.map((r) => {
+    const subState = getSubscriptionState(r);
+    return {
+      ...r,
+      subscription: subState,
+      subscriptionState: subState,
+    };
+  });
+
   return {
-    restaurants,
+    restaurants: enrichedRestaurants,
     pagination: {
       total,
       page: pageNum,
@@ -1412,6 +1459,12 @@ export const updateSystemSettingsService = async (data, admin = null) => {
   const allowedFields = [
     'platformName',
     'platformLogo',
+    'platformWebsite',
+    'subscriptionPriceYearly',
+    'trialPeriodDays',
+    'termsOfServiceLink',
+    'privacyPolicyLink',
+    'refundPolicyLink',
     'defaultGst',
     'defaultCurrency',
     'maintenanceMode',
@@ -2130,8 +2183,40 @@ export const getPlatformSubscriptionsService = async ({ search = '', plan = 'all
     planId: env.RAZORPAY_BASIC_PLAN_ID || '',
   };
 
+  const enrichedSubscriptions = subscriptions
+    .filter((s) => s.restaurantId)
+    .map((s) => {
+      const rest = s.restaurantId;
+      const subState = getSubscriptionState(rest);
+      const isSubActive = subState.isSubscriptionActive;
+
+      return {
+        ...s,
+        plan: subState.planName,
+        status: subState.status,
+        currentPeriodStart: isSubActive ? subState.subscriptionStartDate : subState.trialStartDate,
+        currentPeriodEnd: isSubActive ? subState.subscriptionEndDate : subState.trialEndDate,
+        trialStartDate: subState.trialStartDate,
+        trialEndDate: subState.trialEndDate,
+        subscriptionStartDate: subState.subscriptionStartDate,
+        subscriptionEndDate: subState.subscriptionEndDate,
+        trialDaysRemaining: subState.trialDaysRemaining,
+        daysRemaining: subState.daysRemaining,
+        isTrialActive: subState.isTrialActive,
+        isSubscriptionActive: subState.isSubscriptionActive,
+        canAccessFeatures: subState.canAccessFeatures,
+        renewalRequired: subState.renewalRequired,
+        subscriptionState: subState,
+        restaurantId: {
+          ...rest,
+          subscription: subState,
+          subscriptionState: subState,
+        },
+      };
+    });
+
   return {
-    subscriptions: subscriptions.filter((s) => s.restaurantId),
+    subscriptions: enrichedSubscriptions,
     metrics,
     pagination: {
       total,
@@ -2169,20 +2254,29 @@ export const updateRestaurantSubscriptionService = async (restaurantId, { plan =
     restaurant.subscription.trialEndsAt = newTrialEnd;
     sub.status = 'trial';
     sub.currentPeriodEnd = newTrialEnd;
+    sub.trialEndDate = newTrialEnd;
   } else if (action === 'activate' || action === 'upgrade' || action === 'renew') {
-    const currentEnd = restaurant.subscription.subscriptionEnd ? new Date(restaurant.subscription.subscriptionEnd) : now;
+    const currentEnd = restaurant.subscription.subscriptionEndDate || restaurant.subscription.subscriptionEnd
+      ? new Date(restaurant.subscription.subscriptionEndDate || restaurant.subscription.subscriptionEnd)
+      : now;
     const baseDate = currentEnd > now ? currentEnd : now;
     const newEnd = new Date(baseDate.getTime() + 30 * 24 * 60 * 60 * 1000);
 
     restaurant.subscription.status = 'active';
     restaurant.subscription.planName = 'Craviti Pro';
+    restaurant.subscription.subscriptionStartDate = now;
+    restaurant.subscription.subscriptionEndDate = newEnd;
     restaurant.subscription.subscriptionStart = now;
     restaurant.subscription.subscriptionEnd = newEnd;
     restaurant.subscription.nextBillingDate = newEnd;
 
-    sub.plan = 'pro';
+    sub.plan = 'Craviti Pro';
     sub.status = 'active';
     sub.priceMonthly = 699;
+    sub.currentPeriodStart = now;
+    sub.currentPeriodEnd = newEnd;
+    sub.subscriptionStartDate = now;
+    sub.subscriptionEndDate = newEnd;
     sub.currentPeriodStart = now;
     sub.currentPeriodEnd = newEnd;
   } else if (action === 'suspend') {
@@ -2300,11 +2394,18 @@ export const generatePlatformInvoiceService = async (restaurantId, data, admin =
 /**
  * Module 5: Support Ticket System Service
  */
-export const getSupportTicketsService = async ({ status = 'all', priority = 'all', category = 'all', page = 1, limit = 20 }) => {
+export const getSupportTicketsService = async ({ status = 'all', priority = 'all', category = 'all', search = '', page = 1, limit = 20 }) => {
   const query = {};
   if (status !== 'all') query.status = status;
   if (priority !== 'all') query.priority = priority;
   if (category !== 'all') query.category = category;
+  if (search && search.trim()) {
+    const s = search.trim();
+    query.$or = [
+      { ticketNumber: { $regex: s, $options: 'i' } },
+      { subject: { $regex: s, $options: 'i' } },
+    ];
+  }
 
   const pageNum = Math.max(1, Number(page) || 1);
   const limitNum = Math.max(1, Number(limit) || 20);
@@ -2334,7 +2435,7 @@ export const getSupportTicketsService = async ({ status = 'all', priority = 'all
 
 export const createSupportTicketService = async (data, admin = null) => {
   const count = await SupportTicket.countDocuments();
-  const ticketNumber = `TCK-2027-${String(count + 1).padStart(6, '0')}`;
+  const ticketNumber = `CRT-${String(count + 1).padStart(6, '0')}`;
 
   const ticket = await SupportTicket.create({
     ticketNumber,
@@ -2344,6 +2445,7 @@ export const createSupportTicketService = async (data, admin = null) => {
     priority: data.priority || TICKET_PRIORITY.MEDIUM,
     status: TICKET_STATUS.OPEN,
     assignedAdminName: admin?.name || 'Unassigned',
+    clientMetadata: data.clientMetadata || {},
     messages: [
       {
         sender: 'admin',

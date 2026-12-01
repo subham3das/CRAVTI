@@ -22,7 +22,7 @@ export const formatDate = (dateVal) => {
   const d = new Date(dateVal);
   if (isNaN(d.getTime())) return '--';
   return d.toLocaleDateString('en-IN', {
-    day: 'numeric',
+    day: '2-digit',
     month: 'short',
     year: 'numeric',
   });
@@ -33,11 +33,16 @@ export const formatDateTime = (dateVal) => {
   const d = new Date(dateVal);
   if (isNaN(d.getTime())) return '--';
   return d.toLocaleString('en-IN', {
-    day: 'numeric',
+    day: '2-digit',
     month: 'short',
+    year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
     hour12: true,
   });
+};
+
+export const formatSubscriptionDate = (dateVal) => {
+  return formatDateTime(dateVal);
 };
 

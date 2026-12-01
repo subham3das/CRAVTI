@@ -22,8 +22,7 @@ const supportTicketSchema = new mongoose.Schema(
     },
     category: {
       type: String,
-      enum: Object.values(TICKET_CATEGORY),
-      default: TICKET_CATEGORY.BUG,
+      default: 'general',
       index: true,
     },
     priority: {
@@ -46,6 +45,18 @@ const supportTicketSchema = new mongoose.Schema(
     assignedAdminName: {
       type: String,
       default: 'Unassigned',
+    },
+    clientMetadata: {
+      restaurantId: { type: String, default: '' },
+      restaurantName: { type: String, default: '' },
+      ownerName: { type: String, default: '' },
+      phone: { type: String, default: '' },
+      email: { type: String, default: '' },
+      browser: { type: String, default: '' },
+      device: { type: String, default: '' },
+      subscriptionStatus: { type: String, default: '' },
+      currentUrl: { type: String, default: '' },
+      timestamp: { type: String, default: '' },
     },
     messages: [
       {

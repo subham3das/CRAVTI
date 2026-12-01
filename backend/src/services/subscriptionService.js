@@ -202,6 +202,7 @@ export const getSubscriptionStatusService = async (restaurantId) => {
 
   return {
     ...canonicalState,
+    subscriptionState: canonicalState,
     subscription: canonicalState,
     features: [
       'Unlimited QR Codes',
@@ -260,6 +261,8 @@ export const confirmSubscriptionService = async ({
     razorpaySubscriptionId: razorpaySubscriptionId || restaurant.subscription?.razorpaySubscriptionId || `sub_${Date.now()}`,
     lastPaymentId: razorpayPaymentId || `pay_${Date.now()}`,
     status: 'active',
+    subscriptionStartDate: now,
+    subscriptionEndDate: subEnd,
     subscriptionStart: now,
     subscriptionEnd: subEnd,
     nextBillingDate: subEnd,
@@ -274,6 +277,8 @@ export const confirmSubscriptionService = async ({
         status: 'active',
         currentPeriodStart: now,
         currentPeriodEnd: subEnd,
+        subscriptionStartDate: now,
+        subscriptionEndDate: subEnd,
         priceMonthly: 699,
         razorpaySubscriptionId: restaurant.subscription.razorpaySubscriptionId,
       },

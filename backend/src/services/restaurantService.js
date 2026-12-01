@@ -1,5 +1,6 @@
 import { Restaurant } from '../models/Restaurant.js';
 import { RestaurantUser } from '../models/RestaurantUser.js';
+import { Subscription } from '../models/Subscription.js';
 import { uploadImageToCloudinary } from './cloudinaryService.js';
 import { calculateProfileCompletion } from '../utils/profileCalculator.js';
 
@@ -61,6 +62,24 @@ export const createOnboardingRestaurant = async (userId, data, logoFile) => {
 
   // Attach restaurantId to user
   await RestaurantUser.findByIdAndUpdate(userId, { restaurantId: restaurant._id });
+
+  // Synchronize subscription record with identical trial dates
+  await Subscription.findOneAndUpdate(
+    { restaurantId: restaurant._id },
+    {
+      $set: {
+        plan: 'Craviti Pro',
+        status: 'trial',
+        priceMonthly: 699,
+        commissionPercent: 0,
+        currentPeriodStart: now,
+        currentPeriodEnd: trialEndDate,
+        trialStartDate: now,
+        trialEndDate: trialEndDate,
+      },
+    },
+    { upsert: true, new: true }
+  ).catch((err) => console.warn('Subscription sync note on create:', err.message));
 
   return restaurant;
 };
