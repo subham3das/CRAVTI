@@ -469,14 +469,22 @@ export const AdminLayout = () => {
                                 navigate('/support');
                                 setSearchOpen(false);
                               }}
-                              className="p-2 hover:bg-blue-50 rounded-xl cursor-pointer flex items-center justify-between text-xs"
+                              className={`p-2 hover:bg-blue-50 rounded-xl cursor-pointer flex items-center justify-between text-xs ${
+                                t.status === 'closed' ? 'grayscale opacity-50 hover:opacity-75' : ''
+                              }`}
                             >
                               <div>
                                 <p className="font-mono font-bold text-slate-900">{t.ticketNumber}</p>
                                 <p className="text-[11px] text-slate-500">{t.subject}</p>
                               </div>
-                              <span className="text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded uppercase">
-                                {t.status}
+                              <span
+                                className={`text-[10px] uppercase ${
+                                  t.status === 'closed'
+                                    ? 'bg-black text-white font-black px-2.5 py-0.5 rounded-full'
+                                    : 'font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded'
+                                }`}
+                              >
+                                {(t.status || 'open').replace('_', ' ')}
                               </span>
                             </div>
                           ))}

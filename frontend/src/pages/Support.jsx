@@ -317,10 +317,11 @@ export const Support = () => {
   };
 
   const STATUS_BADGES = {
-    open: 'bg-amber-50 text-amber-700 border-amber-200',
-    in_progress: 'bg-blue-50 text-blue-700 border-blue-200',
-    resolved: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    closed: 'bg-slate-100 text-slate-600 border-slate-200',
+    open: 'px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border-amber-200',
+    in_progress: 'px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border-blue-200',
+    waiting_for_customer: 'px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border-purple-200',
+    resolved: 'px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border-emerald-200',
+    closed: 'px-2.5 py-0.5 rounded-full bg-black text-white border-black',
   };
 
   return (
@@ -755,14 +756,20 @@ export const Support = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {tickets.map((t) => (
+                    {tickets.map((t) => {
+                      const isClosed = t.status === 'closed';
+                      return (
                       <tr
                         key={t._id}
                         onClick={() => {
                           setSelectedTicket(t);
                           setTicketDetailModalOpen(true);
                         }}
-                        className="hover:bg-slate-50/70 transition-colors cursor-pointer group"
+                        className={`transition-all cursor-pointer group ${
+                          isClosed
+                            ? 'grayscale opacity-50 hover:opacity-75 bg-slate-50/70'
+                            : 'hover:bg-slate-50/70'
+                        }`}
                       >
                         <td className="py-3.5 px-4 font-mono font-black text-slate-900">
                           #{t.ticketNumber || t._id?.slice(-6)?.toUpperCase()}
@@ -790,8 +797,8 @@ export const Support = () => {
 
                         <td className="py-3.5 px-4">
                           <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black uppercase border ${
-                              STATUS_BADGES[t.status] || 'bg-slate-100 text-slate-700'
+                            className={`inline-flex items-center text-[10px] font-black uppercase border ${
+                              STATUS_BADGES[t.status] || 'px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border-slate-200'
                             }`}
                           >
                             {(t.status || 'open').replace('_', ' ')}
@@ -824,7 +831,8 @@ export const Support = () => {
                           </button>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -847,8 +855,8 @@ export const Support = () => {
                     #{selectedTicket.ticketNumber || selectedTicket._id?.slice(-6)?.toUpperCase()}
                   </span>
                   <span
-                    className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black uppercase border ${
-                      STATUS_BADGES[selectedTicket.status] || 'bg-slate-100 text-slate-700'
+                    className={`inline-flex items-center text-[10px] font-black uppercase border ${
+                      STATUS_BADGES[selectedTicket.status] || 'px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border-slate-200'
                     }`}
                   >
                     {(selectedTicket.status || 'open').replace('_', ' ')}
