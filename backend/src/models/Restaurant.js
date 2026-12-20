@@ -84,6 +84,24 @@ const restaurantSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    geofence: {
+      enabled: {
+        type: Boolean,
+        default: true,
+      },
+      latitude: {
+        type: Number,
+      },
+      longitude: {
+        type: Number,
+      },
+      radius: {
+        type: Number,
+        default: 100,
+        min: 30,
+        max: 300,
+      },
+    },
     lastActiveAt: {
       type: Date,
       default: Date.now,

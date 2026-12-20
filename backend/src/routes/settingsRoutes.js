@@ -7,6 +7,8 @@ import {
   getPaymentSettings,
   updatePaymentSettings,
   getReceiptByOrder,
+  getGeofence,
+  updateGeofence,
 } from '../controllers/settingsController.js';
 import {
   getBankDetails,
@@ -33,6 +35,9 @@ router.put('/business-hours', updateBusinessHours);
 
 router.get('/payments', getPaymentSettings);
 router.put('/payments', updatePaymentSettings);
+
+router.get('/geofence', getGeofence);
+router.put('/geofence', updateGeofence);
 
 router.get('/receipt/:orderId', getReceiptByOrder);
 

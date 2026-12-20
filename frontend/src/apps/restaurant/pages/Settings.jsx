@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, lazy, Suspense } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '../components/PageHeader';
 import { Card } from '../components/Card';
@@ -27,12 +27,20 @@ import {
   FiCheckCircle,
   FiShield,
   FiHardDrive,
+  FiMapPin,
 } from 'react-icons/fi';
 import { MdOutlineStorefront } from 'react-icons/md';
 import toast from 'react-hot-toast';
 
+const RestaurantLocationSettings = lazy(() =>
+  import('../components/location/RestaurantLocationSettings').then((m) => ({
+    default: m.RestaurantLocationSettings,
+  }))
+);
+
 const SECTIONS = [
   { key: 'general', label: 'General', icon: MdOutlineStorefront },
+  { key: 'location', label: 'Restaurant Location', icon: FiMapPin },
   { key: 'settlement', label: 'Settlement & Bank Details', icon: FiShield },
   { key: 'business_hours', label: 'Business Hours', icon: FiClock },
   { key: 'operations', label: 'Operations & Rules', icon: FiActivity },
@@ -299,7 +307,7 @@ export const Settings = () => {
         title="Restaurant Settings"
         description="Configure operational rules, business schedule, dynamic taxes, receipt snapshots, and payment options."
         actions={
-          activeTab !== 'settlement' && activeTab !== 'offline' && (
+          activeTab !== 'settlement' && activeTab !== 'offline' && activeTab !== 'location' && (
             <div className="flex items-center gap-3">
               {isDirty && (
                 <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1 rounded-full animate-pulse">
@@ -368,6 +376,22 @@ export const Settings = () => {
       {/* 0. SETTLEMENT & BANK DETAILS (PHASE 4.1) */}
       {/* ========================================================================= */}
       {activeTab === 'settlement' && <SettlementSettings />}
+
+      {/* ========================================================================= */}
+      {/* 0.5 RESTAURANT LOCATION & QR GEOFENCING (LAZY-LOADED) */}
+      {/* ========================================================================= */}
+      {activeTab === 'location' && (
+        <Suspense
+          fallback={
+            <div className="rounded-2xl border border-slate-200 bg-white p-12 flex flex-col items-center justify-center gap-3 text-slate-500 shadow-xs">
+              <Loader size="md" />
+              <p className="text-xs font-medium text-slate-500">Loading interactive map...</p>
+            </div>
+          }
+        >
+          <RestaurantLocationSettings />
+        </Suspense>
+      )}
 
       {/* ========================================================================= */}
       {/* 1. GENERAL SETTINGS */}

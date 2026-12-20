@@ -9,8 +9,19 @@ export const BackendHealthWatcher = () => {
   const { pathname } = useLocation();
   const desktop = isDesktopApp();
   const enabled = isRestaurantPath(pathname);
-  const [isOffline, setIsOffline] = useState(false);
+  const [isOffline, setIsOffline] = useState(() =>
+    desktop ? networkMonitor.isOffline() : false
+  );
   const [retrying, setRetrying] = useState(false);
+
+  // Keep Desktop offline state synchronized with networkMonitor (single source of truth)
+  useEffect(() => {
+    if (!desktop) return undefined;
+    setIsOffline(networkMonitor.isOffline());
+    return networkMonitor.subscribe((state) => {
+      setIsOffline(!state?.online);
+    });
+  }, [desktop]);
 
   const checkHealth = useCallback(async () => {
     if (!enabled) {
@@ -18,9 +29,15 @@ export const BackendHealthWatcher = () => {
       return;
     }
     try {
+      if (desktop) {
+        const ok = await networkMonitor.verifyConnectivity({ timeoutMs: 4000, force: true });
+        setIsOffline(!ok);
+        return;
+      }
+
       const apiUrl = env.API_BASE_URL;
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), desktop ? 5000 : 10000);
+      const timer = setTimeout(() => controller.abort(), 10000);
 
       const res = await fetch(`${apiUrl}/health`, {
         signal: controller.signal,
@@ -28,13 +45,7 @@ export const BackendHealthWatcher = () => {
       });
       clearTimeout(timer);
 
-      if (res.ok) {
-        setIsOffline(false);
-        if (desktop) networkMonitor.setOnline(true);
-      } else {
-        setIsOffline(true);
-        if (desktop) networkMonitor.setOnline(false);
-      }
+      setIsOffline(!res.ok);
     } catch {
       setIsOffline(true);
       if (desktop) networkMonitor.setOnline(false);
@@ -49,8 +60,8 @@ export const BackendHealthWatcher = () => {
       return;
     }
     checkHealth();
-    // Re-check periodically (faster while offline on Desktop so sync resumes automatically)
-    const intervalMs = desktop && isOffline ? 15000 : 60000;
+    // Fast reconnect probe while offline on Desktop so Online + Sync resume automatically
+    const intervalMs = desktop && isOffline ? 4000 : 60000;
     const interval = setInterval(checkHealth, intervalMs);
     return () => clearInterval(interval);
   }, [checkHealth, enabled, desktop, isOffline]);

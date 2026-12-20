@@ -21,3 +21,9 @@ export const updatePaymentSettingsApi = (data) =>
 export const fetchReceiptApi = (orderId) =>
   api.get(`/settings/receipt/${orderId}`).then((r) => r.data);
 
+export const fetchGeofenceApi = () =>
+  api.get('/settings/geofence').then((r) => r.data);
+
+export const updateGeofenceApi = (data) =>
+  api.put('/settings/geofence', data).then((r) => r.data);
+

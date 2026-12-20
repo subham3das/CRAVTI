@@ -13,6 +13,7 @@ class NetworkMonitor {
 
     this._state = {
       online: initialOnline,
+      checking: false,
       status: initialOnline ? 'online' : 'offline',
       lastChangedAt: new Date().toISOString(),
     };
@@ -52,15 +53,22 @@ class NetworkMonitor {
     }
 
     this._probePromise = (async () => {
+      this._setChecking(true);
       try {
-        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        const isLocalApi = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(
+          String(env.API_BASE_URL || '')
+        );
+
+        // Only short-circuit on OS offline flags for remote cloud APIs.
+        // Local/loopback backends can still be reachable when OS reports offline.
+        if (!isLocalApi && typeof navigator !== 'undefined' && navigator.onLine === false) {
           this.setOnline(false);
           this._lastProbeResult = false;
           this._lastProbeAt = Date.now();
           return false;
         }
 
-        if (window.cravitiDesktop?.network?.status) {
+        if (!isLocalApi && window.cravitiDesktop?.network?.status) {
           const osNet = await window.cravitiDesktop.network.status().catch(() => null);
           if (osNet && osNet.online === false) {
             this.setOnline(false);
@@ -91,6 +99,7 @@ class NetworkMonitor {
           return false;
         }
       } finally {
+        this._setChecking(false);
         this._probePromise = null;
       }
     })();
@@ -105,23 +114,45 @@ class NetworkMonitor {
     this._started = false;
   }
 
+  _setChecking(isChecking) {
+    const nextChecking = Boolean(isChecking);
+    if (this._state.checking === nextChecking) return;
+    const previous = this._state;
+    this._state = {
+      ...this._state,
+      checking: nextChecking,
+      status: nextChecking ? 'checking' : this._state.online ? 'online' : 'offline',
+    };
+    this._publishGlobal();
+    for (const listener of this._listeners) {
+      try {
+        listener(this._state, previous);
+      } catch (err) {
+        console.error('[NetworkMonitor] Listener error:', err);
+      }
+    }
+  }
+
   setOnline(isOnline) {
     const nextOnline = Boolean(isOnline);
     const previous = this._state;
     this._lastProbeResult = nextOnline;
     this._lastProbeAt = Date.now();
-    if (previous.online === nextOnline) return;
+    if (previous.online === nextOnline && previous.checking === false) return;
 
-    if (!nextOnline) {
-      console.info('[DesktopDebug] Offline Detected');
-    } else {
-      console.info('[DesktopDebug] Online Detected');
+    if (previous.online !== nextOnline) {
+      if (!nextOnline) {
+        console.info('[DesktopDebug] Offline Detected');
+      } else {
+        console.info('[DesktopDebug] Online Detected');
+      }
     }
 
     this._state = {
       online: nextOnline,
+      checking: false,
       status: nextOnline ? 'online' : 'offline',
-      lastChangedAt: new Date().toISOString(),
+      lastChangedAt: previous.online !== nextOnline ? new Date().toISOString() : previous.lastChangedAt,
     };
     this._publishGlobal();
 

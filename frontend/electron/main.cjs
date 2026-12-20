@@ -183,7 +183,15 @@ async function resolveAppUrl() {
     return process.env.ELECTRON_START_URL;
   }
   const distDir = path.join(__dirname, '..', 'dist');
+  const indexPath = path.join(distDir, 'index.html');
   staticServerHandle = await startStaticServer(distDir, { offlineImagesDir });
+  writeSessionTrace('resolveAppUrl', {
+    packaged: app.isPackaged,
+    distDir,
+    indexPath,
+    targetUrl: staticServerHandle.url,
+    appPath: app.getAppPath(),
+  });
   return staticServerHandle.url;
 }
 

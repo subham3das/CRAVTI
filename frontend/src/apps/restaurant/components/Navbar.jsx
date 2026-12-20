@@ -39,6 +39,7 @@ export const Navbar = ({ onOpenSidebar }) => {
   const [notifLoading, setNotifLoading] = useState(false);
   const desktop = isDesktopApp();
   const [isOnline, setIsOnline] = useState(() => networkMonitor.isOnline());
+  const [isChecking, setIsChecking] = useState(() => Boolean(networkMonitor.getState()?.checking));
   const [isSyncing, setIsSyncing] = useState(() => Boolean(syncManager.getState()?.syncing));
 
   const notifRef = useRef(null);
@@ -47,6 +48,7 @@ export const Navbar = ({ onOpenSidebar }) => {
     if (!desktop) return undefined;
     const unsub = networkMonitor.subscribe((state) => {
       setIsOnline(Boolean(state?.online));
+      setIsChecking(Boolean(state?.checking));
     });
     const onSyncStatus = (e) => {
       setIsSyncing(Boolean(e?.detail?.syncing));
@@ -256,14 +258,18 @@ export const Navbar = ({ onOpenSidebar }) => {
         {desktop && (
           <div
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
-              !isOnline
+              isChecking && !isOnline
+                ? 'bg-sky-50 text-sky-700 border-sky-200'
+                : !isOnline
                 ? 'bg-amber-50 text-amber-800 border-amber-200'
                 : isSyncing
                 ? 'bg-blue-50 text-blue-700 border-blue-200'
                 : 'bg-emerald-50 text-emerald-700 border-emerald-200'
             }`}
             title={
-              !isOnline
+              isChecking && !isOnline
+                ? 'Checking backend connectivity...'
+                : !isOnline
                 ? 'Working offline with local SQLite database'
                 : isSyncing
                 ? 'Syncing offline records to server'
@@ -272,14 +278,24 @@ export const Navbar = ({ onOpenSidebar }) => {
           >
             <span
               className={`w-1.5 h-1.5 rounded-full ${
-                !isOnline
+                isChecking && !isOnline
+                  ? 'bg-sky-500 animate-pulse'
+                  : !isOnline
                   ? 'bg-amber-500'
                   : isSyncing
                   ? 'bg-blue-500 animate-ping'
                   : 'bg-emerald-500'
               }`}
             />
-            <span>{!isOnline ? 'Offline' : isSyncing ? 'Syncing' : 'Online'}</span>
+            <span>
+              {isChecking && !isOnline
+                ? 'Checking...'
+                : !isOnline
+                ? 'Offline'
+                : isSyncing
+                ? 'Syncing'
+                : 'Online'}
+            </span>
           </div>
         )}
         {/* Global Notification Center Dropdown */}
