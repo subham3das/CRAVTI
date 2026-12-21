@@ -26,6 +26,8 @@ export const LiveOrderCard = React.memo(({
   if (!order) return null;
 
   const isFinished = ['completed', 'cancelled'].includes(order.status);
+  const isPaid = ['paid', 'paid_online', 'paid_cash'].includes(order.paymentStatus);
+  const hasExitAlert = Boolean(order.exitAlertActive && !isFinished && !isPaid);
   const isCashPending =
     order.paymentStatus === 'pending' ||
     (order.paymentMethod === 'cash' && order.paymentStatus !== 'paid_cash');
@@ -74,6 +76,18 @@ export const LiveOrderCard = React.memo(({
           <StatusBadge status={order.status} size="sm" />
         </div>
       </div>
+
+      {/* Smart Exit Alert Flag (visible until paid or completed) */}
+      {hasExitAlert && (
+        <div className="px-3.5 py-2 bg-red-600 text-white text-[11px] font-extrabold flex items-center justify-between gap-2">
+          <span>⚠ Left Premises</span>
+          {typeof order.lastDistance === 'number' && (
+            <span className="font-mono text-[10px] bg-red-700/80 px-2 py-0.5 rounded-full">
+              {order.lastDistance} m
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Pending Table Service Badges (Waiter Call / Water Request) */}
       {pendingServices.length > 0 && (

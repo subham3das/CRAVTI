@@ -23,14 +23,15 @@ import {
   requestWaterApi,
   fetchWaterOptionsApi,
 } from '../../../shared/services/orderService';
-import { createPaymentOrderApi, verifyPaymentApi } from '../../../shared/services/paymentService';
-import { openRazorpayModal } from '../utils/razorpay';
 import { CustomerCartProvider, useCustomerCart } from '../context/CustomerCartContext';
 import { CustomerMenuCard } from '../components/CustomerMenuCard';
 import { CustomerItemModal } from '../components/CustomerItemModal';
 import { CustomerCartDrawer } from '../components/CustomerCartDrawer';
 import { CustomerOrderSuccessModal } from '../components/CustomerOrderSuccessModal';
 import { CustomerFooter } from '../components/CustomerFooter';
+import { GeofenceGate, LocationPausedOverlay } from '../components/GeofenceGate';
+import { useCustomerGeofence } from '../hooks/useCustomerGeofence';
+import { useOrderExitMonitor } from '../hooks/useOrderExitMonitor';
 import {
   CallWaiterModal,
   RequestWaterModal,
@@ -97,6 +98,25 @@ const CustomerMenuContent = () => {
   const [error, setError] = useState(null);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
+  // QR Geofencing validation (gates initial menu load + revalidates every 30s)
+  useEffect(() => {
+    console.log('[Geofence] CustomerMenu mounted', {
+      restaurantSlug,
+      activeTable,
+      isSecureContext: typeof window !== 'undefined' ? window.isSecureContext : null,
+      origin: typeof window !== 'undefined' ? window.location.origin : '',
+    });
+  }, [restaurantSlug, activeTable]);
+
+  const geofence = useCustomerGeofence({
+    restaurantSlug,
+    enabled: Boolean(restaurantSlug),
+  });
+  const isOrderingDisabled = isPlacingOrder || geofence.isPaused;
+
+  // Silently monitor active unpaid QR order location for restaurant staff only
+  useOrderExitMonitor(activeOrder);
+
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('ALL');
@@ -106,7 +126,6 @@ const CustomerMenuContent = () => {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [placedOrder, setPlacedOrder] = useState(null);
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
-  const [stickyPaymentMethod, setStickyPaymentMethod] = useState('cash');
 
   // Customer Table Service states
   const [isCallWaiterOpen, setIsCallWaiterOpen] = useState(false);
@@ -313,10 +332,10 @@ const CustomerMenuContent = () => {
   );
 
   useEffect(() => {
-    if (restaurantSlug && activeTable) {
+    if (restaurantSlug && activeTable && geofence.status === 'allowed') {
       loadMenu(false);
     }
-  }, [loadMenu, restaurantSlug, activeTable]);
+  }, [loadMenu, restaurantSlug, activeTable, geofence.status]);
 
   // 3. Real-Time Socket.IO Synchronization with Restaurant Panel
   useEffect(() => {
@@ -359,21 +378,27 @@ const CustomerMenuContent = () => {
   // Memoized Item Event Handlers to prevent re-rendering unaffected menu cards
   const handleAddToCart = useCallback(
     (item) => {
+      if (geofence.isPaused) return;
       addToCart(item, 1);
     },
-    [addToCart]
+    [addToCart, geofence.isPaused]
   );
 
   const handleUpdateQuantity = useCallback(
     (itemId, qty) => {
+      if (geofence.isPaused) return;
       updateQuantity(itemId, qty);
     },
-    [updateQuantity]
+    [updateQuantity, geofence.isPaused]
   );
 
-  const handleOpenModal = useCallback((item) => {
-    setSelectedItem(item);
-  }, []);
+  const handleOpenModal = useCallback(
+    (item) => {
+      if (geofence.isPaused) return;
+      setSelectedItem(item);
+    },
+    [geofence.isPaused]
+  );
 
   // Filtered menu items
   const filteredItems = useMemo(() => {
@@ -467,9 +492,13 @@ const CustomerMenuContent = () => {
     return Math.round((grandTotal + taxAmount) * 100) / 100;
   }, [grandTotal, taxAmount]);
 
-  // Robust Order Placement with Idempotent Prepay and Cash Flows
-  const handlePlaceOrder = async ({ customerName, customerPhone, paymentMethod = 'cash' }) => {
+  // Order Placement (Pay at Counter — customer online payment disabled)
+  const handlePlaceOrder = async ({ customerName, customerPhone } = {}) => {
     if (isSubmittingRef.current || isPlacingOrder) return;
+    if (geofence.isPaused) {
+      toast.error('You are outside the restaurant service area.');
+      return;
+    }
 
     // Resolve required identifiers
     const effectiveSlug = (restaurantSlug || restaurant?.slug || storedSession?.restaurantSlug || '').trim();
@@ -483,20 +512,16 @@ const CustomerMenuContent = () => {
       effectiveSessionId = regenerateSessionId();
     }
 
-    // Required Frontend validations before calling payment API:
-    // 1. if (!restaurantSlug) block payment
     if (!effectiveSlug) {
       toast.error('Restaurant information is missing. Please reload or re-scan the QR code.');
       return;
     }
 
-    // 2. if (!items.length) block payment
     if (!cart || cart.length === 0) {
       toast.error('Your cart is empty. Please add items before placing order.');
       return;
     }
 
-    // 3. if (!tableId / tableNumber) block payment
     if (!effectiveTableIdentifier) {
       toast.error('Invalid table information. Please scan QR code again.');
       return;
@@ -508,8 +533,8 @@ const CustomerMenuContent = () => {
 
       const guestId = getOrCreateGuestId();
       const deviceId = getOrCreateDeviceId();
+      const targetOrderId = activeOrder?._id || getActiveOrderSession()?._id;
 
-      // Collect complete cart items (quantity, price, notes, discounts)
       const completeCartItems = cart.map((i) => ({
         menuItemId: i.menuItemId || i._id,
         itemId: i.menuItemId || i._id,
@@ -525,116 +550,7 @@ const CustomerMenuContent = () => {
         image: getImageUrl(i.image),
       }));
 
-      // FLOW A: ONLINE PAYMENT (PREPAY)
-      // Generates Razorpay Order first without DB order.
-      // Order created in DB ONLY after successful HMAC signature verification.
-      // If cancelled or failed: Cart is 100% preserved, no order created.
-      const targetOrderId = activeOrder?._id || getActiveOrderSession()?._id;
-
-      if (paymentMethod === 'online') {
-        const paymentPayload = {
-          orderId: targetOrderId,
-          activeOrderId: targetOrderId,
-          restaurantSlug: effectiveSlug,
-          restaurantId: restaurant?._id || storedSession?.restaurantId,
-          tableId: effectiveTableId || effectiveTableIdentifier,
-          tableNumber: effectiveTableNumber,
-          tableIdentifier: effectiveTableIdentifier,
-          guestSessionId: effectiveSessionId,
-          sessionId: effectiveSessionId,
-          guestId,
-          deviceId,
-          customerName: customerName?.trim() || 'Guest',
-          customerPhone: customerPhone?.trim() || '',
-          customerEmail: '',
-          items: completeCartItems,
-          paymentMethod: 'online',
-          notes: completeCartItems.map((i) => i.notes).filter(Boolean).join('; '),
-          taxes: taxAmount,
-          taxAmount,
-          taxPercent,
-          discounts: discount,
-          subtotal,
-          grandTotal: calculatedGrandTotal,
-        };
-
-        // 20-second timeout with AbortController
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => {
-          controller.abort();
-        }, 20000);
-
-        let payRes;
-        try {
-          payRes = await createPaymentOrderApi(paymentPayload, {
-            signal: controller.signal,
-          });
-        } finally {
-          clearTimeout(timeoutId);
-        }
-
-        if (!payRes || !payRes.success || !payRes.data) {
-          throw new Error(payRes?.message || 'Failed to initialize payment gateway.');
-        }
-
-        // Step 7: Reset processing state BEFORE opening modal so button never hangs
-        setIsPlacingOrder(false);
-        isSubmittingRef.current = false;
-
-        await openRazorpayModal({
-          orderData: payRes.data,
-          onSuccess: async (verifyPayload) => {
-            setIsPlacingOrder(true);
-            try {
-              const vRes = await verifyPaymentApi({
-                razorpayOrderId: payRes.data.razorpayOrderId,
-                ...verifyPayload,
-              });
-
-              if (vRes.success && (vRes.order || vRes.data?.order)) {
-                const confirmedOrder = vRes.order || vRes.data?.order;
-                clearCart();
-                setIsCartOpen(false);
-                setActiveOrder(confirmedOrder);
-                setPlacedOrder(confirmedOrder);
-                toast.success('Payment verified! Your order has been placed.');
-                navigate(`${customerBase}/track/${confirmedOrder._id}`);
-              } else {
-                toast.error(vRes.message || 'Payment verification failed.');
-              }
-            } catch (vErr) {
-              console.error('[Razorpay Flow] Verification Exception:', vErr);
-              const errMsg = vErr.response?.data?.message || 'Payment verification failed.';
-              toast.error(errMsg);
-            } finally {
-              setIsPlacingOrder(false);
-              isSubmittingRef.current = false;
-            }
-          },
-          onDismiss: () => {
-            setIsPlacingOrder(false);
-            isSubmittingRef.current = false;
-            setIsCartOpen(true);
-            toast('Payment was cancelled. Your cart has been preserved. You can retry checkout anytime.', {
-              icon: '🛒',
-              duration: 5000,
-            });
-          },
-          onError: (pErr) => {
-            console.error('[Razorpay Flow] Payment Failed:', pErr);
-            setIsPlacingOrder(false);
-            isSubmittingRef.current = false;
-            setIsCartOpen(true);
-            toast.error(pErr.message || 'Payment failed. No order was placed. Please retry checkout.', {
-              duration: 6000,
-            });
-          },
-        });
-        return;
-      }
-
-      // FLOW B: CASH PAYMENT (POSTPAY)
-      // Places order immediately with status: placed, paymentStatus: pending, cashierStatus: unpaid
+      // Pay at Counter flow: order placed directly; staff marks payment received after collection
       const orderPayload = {
         orderId: targetOrderId,
         activeOrderId: targetOrderId,
@@ -649,6 +565,8 @@ const CustomerMenuContent = () => {
         customerName: customerName?.trim() || 'Guest',
         customerPhone: customerPhone?.trim() || '',
         paymentMethod: 'cash',
+        latitude: geofence.coords?.latitude,
+        longitude: geofence.coords?.longitude,
         items: completeCartItems.map((i) => ({
           menuItemId: i.menuItemId,
           quantity: i.quantity,
@@ -664,24 +582,43 @@ const CustomerMenuContent = () => {
         setActiveOrder(res.order);
         saveActiveOrderSession(res.order);
         setPlacedOrder(res.order);
-        toast.success(res.appended ? 'Items added to your active bill!' : 'Order placed successfully! Pay at counter.');
+        toast.success(
+          res.appended
+            ? 'Items added to your active bill!'
+            : 'Order placed successfully! Pay at counter.'
+        );
       } else {
-        throw new Error(res.message || 'Failed to place cash order.');
+        throw new Error(res.message || 'Failed to place order.');
       }
     } catch (err) {
-      console.error('[Razorpay Flow] Order placement exception:', err);
-      const isTimeout = err.name === 'AbortError' || err.code === 'ECONNABORTED';
-      const msg = isTimeout
-        ? 'Unable to initialize payment. Request timed out. Please try again.'
-        : (err.response?.data?.message || err.message || 'Failed to place order. Please try again.');
+      const msg = err.response?.data?.message || err.message || 'Failed to place order. Please try again.';
       toast.error(msg);
       setIsCartOpen(true);
     } finally {
-      // Step 6 & 7: ALWAYS reset loading and submission ref so button never stays stuck
       setIsPlacingOrder(false);
       isSubmittingRef.current = false;
     }
   };
+
+  // QR Geofence Gate: block menu until location is verified inside the restaurant
+  if (!geofence.hasEnteredMenu && geofence.status !== 'allowed') {
+    return (
+      <GeofenceGate
+        status={geofence.status}
+        distance={geofence.distance}
+        radius={geofence.radius}
+        isRetrying={geofence.isRetrying}
+        onRetry={geofence.retry}
+        onGoBack={() => {
+          if (window.history.length > 1) {
+            navigate(-1);
+          } else {
+            navigate('/');
+          }
+        }}
+      />
+    );
+  }
 
   // Loading State
   if (loading) {
@@ -953,7 +890,7 @@ const CustomerMenuContent = () => {
                       key={item._id}
                       item={item}
                       quantity={getItemQuantity(item._id)}
-                      disabled={isPlacingOrder}
+                      disabled={isOrderingDisabled}
                       onAdd={handleAddToCart}
                       onUpdateQuantity={handleUpdateQuantity}
                       onOpenModal={handleOpenModal}
@@ -984,7 +921,7 @@ const CustomerMenuContent = () => {
                         key={item._id}
                         item={item}
                         quantity={getItemQuantity(item._id)}
-                        disabled={isPlacingOrder}
+                        disabled={isOrderingDisabled}
                         onAdd={handleAddToCart}
                         onUpdateQuantity={handleUpdateQuantity}
                         onOpenModal={handleOpenModal}
@@ -1015,7 +952,7 @@ const CustomerMenuContent = () => {
                         key={item._id}
                         item={item}
                         quantity={getItemQuantity(item._id)}
-                        disabled={isPlacingOrder}
+                        disabled={isOrderingDisabled}
                         onAdd={handleAddToCart}
                         onUpdateQuantity={handleUpdateQuantity}
                         onOpenModal={handleOpenModal}
@@ -1071,40 +1008,14 @@ const CustomerMenuContent = () => {
                   </div>
                 </div>
 
-                {/* Quick Payment Method Selector */}
-                <div className="flex items-center bg-slate-100 p-1 rounded-xl text-xs font-bold shrink-0 ml-auto sm:ml-4">
-                  <button
-                    type="button"
-                    disabled={isPlacingOrder}
-                    onClick={() => setStickyPaymentMethod('cash')}
-                    className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-                      stickyPaymentMethod === 'cash'
-                        ? 'bg-white text-slate-900 shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-800'
-                    }`}
-                  >
-                    💵 Cash
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isPlacingOrder}
-                    onClick={() => setStickyPaymentMethod('online')}
-                    className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
-                      stickyPaymentMethod === 'online'
-                        ? 'bg-[#16A34A] text-white shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-800'
-                    }`}
-                  >
-                    💳 Online
-                  </button>
-                </div>
+                {/* Pay at Counter Note */}
               </div>
 
               {/* Right/Bottom: View Details Drawer & Place Order CTA */}
               <div className="flex items-center gap-2 w-full sm:w-auto">
                 <button
                   type="button"
-                  disabled={isPlacingOrder}
+                  disabled={isOrderingDisabled}
                   onClick={() => setIsCartOpen(true)}
                   className="flex-1 sm:flex-initial py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
@@ -1114,24 +1025,18 @@ const CustomerMenuContent = () => {
 
                 <button
                   type="button"
-                  disabled={isPlacingOrder}
-                  onClick={() => {
-                    handlePlaceOrder({
-                      paymentMethod: stickyPaymentMethod,
-                    });
-                  }}
+                  disabled={isOrderingDisabled}
+                  onClick={() => handlePlaceOrder()}
                   className="flex-1 sm:flex-initial py-2.5 px-6 rounded-xl bg-[#16A34A] hover:bg-[#15803d] text-white font-extrabold text-xs shadow-md shadow-emerald-600/25 flex items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer disabled:opacity-60 disabled:pointer-events-none"
                 >
                   {isPlacingOrder ? (
                     <>
                       <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin shrink-0" />
-                      <span>Processing...</span>
+                      <span>Placing Order...</span>
                     </>
                   ) : (
                     <>
-                      <span>
-                        {stickyPaymentMethod === 'cash' ? 'Place Order (Cash)' : 'Pay Online & Order'}
-                      </span>
+                      <span>Place Order</span>
                       <FiArrowRight className="w-4 h-4" />
                     </>
                   )}
@@ -1145,9 +1050,12 @@ const CustomerMenuContent = () => {
       {/* Item Details Bottom Sheet Modal */}
       <CustomerItemModal
         item={selectedItem}
-        isOpen={Boolean(selectedItem)}
+        isOpen={Boolean(selectedItem) && !geofence.isPaused}
         onClose={() => setSelectedItem(null)}
-        onAddToCart={(item, qty, instructions) => addToCart(item, qty, instructions)}
+        onAddToCart={(item, qty, instructions) => {
+          if (geofence.isPaused) return;
+          addToCart(item, qty, instructions);
+        }}
       />
 
       {/* Cart Drawer Bottom Sheet */}
@@ -1158,14 +1066,23 @@ const CustomerMenuContent = () => {
         subtotal={subtotal}
         discount={discount}
         grandTotal={grandTotal}
-        onUpdateQuantity={updateQuantity}
+        onUpdateQuantity={handleUpdateQuantity}
         onRemoveItem={removeFromCart}
         onPlaceOrder={handlePlaceOrder}
         tableNumber={table?.tableNumber || activeTable}
         restaurantName={restaurant?.restaurantName || 'Restaurant'}
         isPlacingOrder={isPlacingOrder}
+        disabled={geofence.isPaused}
         hasActiveOrder={Boolean(activeOrder)}
-        initialPaymentMethod={stickyPaymentMethod}
+      />
+
+      {/* Continuous Geofence Pause Overlay (preserves cart, auto-resumes when back inside) */}
+      <LocationPausedOverlay
+        isVisible={geofence.isPaused}
+        distance={geofence.distance}
+        radius={geofence.radius}
+        isRetrying={geofence.isRetrying}
+        onRetry={geofence.retry}
       />
 
       {/* Order Placed Success Modal */}

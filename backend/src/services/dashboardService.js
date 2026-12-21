@@ -33,6 +33,7 @@ export const getRestaurantDashboardService = async (restaurantId, user = null) =
     popularItemsAgg,
     recentOrdersDocs,
     hourlyTrafficAgg,
+    smartExitAlertsCount,
   ] = await Promise.all([
     // 1. Today's Orders & Revenue Aggregation
     Order.aggregate([
@@ -220,6 +221,16 @@ export const getRestaurantDashboardService = async (restaurantId, user = null) =
       },
       { $sort: { _id: 1 } },
     ]),
+
+    // 11. Active Smart Exit Alerts (unpaid, active QR orders)
+    Order.countDocuments({
+      restaurantId: restId,
+      isDeleted: { $ne: true },
+      orderSource: { $in: ['QR', 'qr'] },
+      status: { $nin: ['completed', 'cancelled'] },
+      paymentStatus: 'pending',
+      exitAlertActive: true,
+    }),
   ]);
 
   // Process Overview
@@ -447,6 +458,7 @@ export const getRestaurantDashboardService = async (restaurantId, user = null) =
     popularItems,
     recentOrders,
     hourlyTraffic,
+    smartExitAlertsCount: Number(smartExitAlertsCount || 0),
     restaurant: {
       _id: restaurantDoc?._id,
       restaurantName: restaurantDoc?.restaurantName || '',

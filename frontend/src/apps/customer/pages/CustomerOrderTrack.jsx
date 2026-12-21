@@ -9,7 +9,6 @@ import {
   FiAlertCircle,
   FiRotateCcw,
   FiDownload,
-  FiCreditCard,
 } from 'react-icons/fi';
 import { MdDoneAll, MdOutlineDinnerDining } from 'react-icons/md';
 import {
@@ -19,8 +18,6 @@ import {
   requestWaterApi,
   fetchWaterOptionsApi,
 } from '../../../shared/services/orderService';
-import { createPaymentOrderApi, verifyPaymentApi } from '../../../shared/services/paymentService';
-import { openRazorpayModal } from '../utils/razorpay';
 import { generateReceiptPdf, RECEIPT_TEMPLATES } from '../../../shared/utils/receiptGenerator';
 import {
   CallWaiterModal,
@@ -30,6 +27,7 @@ import { CustomerVegBadge } from '../components/CustomerVegBadge';
 import { CustomerFooter } from '../components/CustomerFooter';
 import { formatCurrency } from '../../../shared/utils/formatters';
 import { getTableSession, saveTableSession, saveActiveOrderSession } from '../utils/guestSession';
+import { useOrderExitMonitor } from '../hooks/useOrderExitMonitor';
 import toast from 'react-hot-toast';
 import env from '../../../config/env.js';
 
@@ -53,7 +51,9 @@ export const CustomerOrderTrack = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isDownloadingReceipt, setIsDownloadingReceipt] = useState(false);
-  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+
+  // Silently monitor active unpaid QR order location for restaurant staff only
+  useOrderExitMonitor(order);
 
   // Table Service states
   const [isCallWaiterOpen, setIsCallWaiterOpen] = useState(false);
@@ -153,54 +153,6 @@ export const CustomerOrderTrack = () => {
       navigate(`${customerBase}/${slug}/${tableNum}?mode=add_more`);
     } else {
       navigate(-1);
-    }
-  };
-
-  // Online Payment Flow via Razorpay
-  const handlePayOnline = async () => {
-    if (isProcessingPayment || !order?._id) return;
-    try {
-      setIsProcessingPayment(true);
-      const payRes = await createPaymentOrderApi({
-        orderId: order._id,
-        customerEmail: order.customerEmail || '',
-        customerPhone: order.customerPhone || '',
-      });
-
-      if (payRes.success && payRes.data) {
-        await openRazorpayModal({
-          orderData: payRes.data,
-          onSuccess: async (verifyPayload) => {
-            try {
-              const vRes = await verifyPaymentApi({
-                orderId: order._id,
-                ...verifyPayload,
-              });
-              if (vRes.success) {
-                toast.success('Payment verified! Your order is completed and receipt ready.');
-                if (vRes.data?.order) {
-                  setOrder(vRes.data.order);
-                } else {
-                  const refreshed = await fetchCustomerOrderTrackApi(order._id);
-                  if (refreshed.success && refreshed.order) setOrder(refreshed.order);
-                }
-              }
-            } catch (vErr) {
-              toast.error(vErr.response?.data?.message || 'Payment verification failed.');
-            }
-          },
-          onDismiss: () => {
-            toast('Payment window closed. You can retry anytime.', { icon: 'ℹ️' });
-          },
-          onError: (err) => {
-            toast.error(err.message || 'Payment error.');
-          },
-        });
-      }
-    } catch (err) {
-      toast.error(err.response?.data?.message || err.message || 'Unable to initiate online payment.');
-    } finally {
-      setIsProcessingPayment(false);
     }
   };
 
@@ -342,7 +294,81 @@ export const CustomerOrderTrack = () => {
   const currentStatusIndex = STAGE_ORDER.indexOf(order.status);
   const isCancelled = order.status === 'cancelled';
   const restaurant = order.restaurantId;
-  const isPaid = order.paymentStatus === 'paid_online' || order.paymentStatus === 'paid_cash';
+  const effectiveSlug = getEffectiveSlug();
+  const backToMenuPath = effectiveSlug
+    ? `${customerBase}/${effectiveSlug}/${order.tableNumber || getTableSession()?.tableNumber || '1'}`
+    : null;
+  const isPaid = ['paid', 'paid_online', 'paid_cash'].includes(order.paymentStatus);
+
+  // Payment Received Screen (shown automatically via Socket.IO when staff marks order paid)
+  if (isPaid && !isCancelled) {
+    return (
+      <div className="max-w-md mx-auto min-h-screen bg-[#F8FAFC] flex flex-col justify-between p-6">
+        <div className="flex-1 flex flex-col items-center justify-center text-center">
+          <div className="w-20 h-20 rounded-full bg-emerald-50 border border-emerald-200 text-[#16A34A] flex items-center justify-center mb-5 shadow-sm">
+            <FiCheckCircle className="w-10 h-10" />
+          </div>
+
+          <h2 className="text-2xl font-black text-slate-900">Payment Received</h2>
+          <p className="text-sm text-slate-600 mt-2">
+            Your payment has been confirmed.
+          </p>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Thank you for visiting.
+          </p>
+
+          <div className="w-full bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 mt-6 space-y-2 text-xs text-left">
+            <div className="flex justify-between">
+              <span className="text-slate-500">Order</span>
+              <span className="font-bold font-mono text-slate-900">#{order.orderNumber}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">Table</span>
+              <span className="font-bold text-slate-900">Table {order.tableNumber}</span>
+            </div>
+            <div className="flex justify-between pt-2 border-t border-slate-100 text-sm">
+              <span className="font-bold text-slate-700">Total Paid</span>
+              <span className="font-black text-[#16A34A]">{formatCurrency(order.grandTotal)}</span>
+            </div>
+          </div>
+
+          <div className="w-full space-y-2.5 mt-6">
+            <button
+              type="button"
+              onClick={handleDownloadReceipt}
+              disabled={isDownloadingReceipt}
+              className="w-full py-3.5 px-4 rounded-xl bg-slate-900 hover:bg-black text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm active:scale-[0.98] transition-all disabled:opacity-60 cursor-pointer"
+            >
+              {isDownloadingReceipt ? (
+                <>
+                  <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span>Preparing Bill...</span>
+                </>
+              ) : (
+                <>
+                  <FiDownload className="w-4 h-4" />
+                  <span>Download Bill</span>
+                </>
+              )}
+            </button>
+
+            {backToMenuPath && (
+              <button
+                type="button"
+                onClick={() => navigate(backToMenuPath)}
+                className="w-full py-3.5 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 shadow-xs active:scale-[0.98] transition-all cursor-pointer"
+              >
+                <FiRotateCcw className="w-3.5 h-3.5" />
+                <span>Back to Menu</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <CustomerFooter compact className="mt-8 rounded-2xl" />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-md mx-auto min-h-screen bg-[#F8FAFC] flex flex-col pb-10">
@@ -556,44 +582,13 @@ export const CustomerOrderTrack = () => {
               <span className="text-[#16A34A]">{formatCurrency(order.grandTotal)}</span>
             </div>
 
-            {/* Payment Method & Status */}
+            {/* Pay at Counter Note */}
             <div className="flex justify-between items-center pt-2 border-t border-slate-100 text-[11px]">
               <span className="font-semibold text-slate-500">Payment:</span>
-              <span className="font-bold">
-                {order.paymentMethod === 'online' ? 'Online' : 'Cash on Counter'} •{' '}
-                <span className={isPaid ? 'text-emerald-600' : 'text-amber-600'}>
-                  {order.paymentStatus === 'paid_online'
-                    ? 'Paid Online'
-                    : order.paymentStatus === 'paid_cash'
-                    ? 'Paid Cash'
-                    : 'Pending Payment'}
-                </span>
-              </span>
+              <span className="font-bold text-slate-700">Pay at Counter</span>
             </div>
           </div>
         </div>
-
-        {/* Pay Online Now Button (When order is not yet paid) */}
-        {!isPaid && !isCancelled && (
-          <button
-            type="button"
-            onClick={handlePayOnline}
-            disabled={isProcessingPayment}
-            className="w-full py-3.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-sm active:scale-98 transition-all disabled:opacity-60 cursor-pointer"
-          >
-            {isProcessingPayment ? (
-              <>
-                <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                <span>Launching Payment Gateway...</span>
-              </>
-            ) : (
-              <>
-                <FiCreditCard className="w-4 h-4" />
-                <span>Pay Online Now ({formatCurrency(order.grandTotal)})</span>
-              </>
-            )}
-          </button>
-        )}
 
         {/* Customer Receipt Download Button (Deterministic Receipt Snapshot, Only when COMPLETED) */}
         {order.status === 'completed' && (
@@ -618,10 +613,10 @@ export const CustomerOrderTrack = () => {
         )}
 
         {/* Back To Menu Button */}
-        {restaurant?.slug && (
+        {backToMenuPath && (
           <button
             type="button"
-            onClick={() => navigate(`/order/${restaurant.slug}/${order.tableNumber}`)}
+            onClick={() => navigate(backToMenuPath)}
             className="w-full py-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 shadow-xs active:scale-98 transition-all"
           >
             <FiRotateCcw className="w-3.5 h-3.5" />

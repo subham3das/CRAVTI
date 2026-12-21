@@ -14,8 +14,16 @@ import { requireRestaurant } from '../middleware/tenantMiddleware.js';
 import { verifySubscription } from '../middleware/subscriptionMiddleware.js';
 import { upload } from '../middleware/uploadMiddleware.js';
 import { validateRequest } from '../middleware/validatorMiddleware.js';
+import {
+  validateMenuGeofence,
+  recordCustomerLocationUpdate,
+} from '../controllers/geofenceController.js';
 
 const router = Router();
+
+// Public QR Geofencing endpoints (no auth required)
+router.post('/geofence/validate', validateMenuGeofence);
+router.post('/geofence/location-update', recordCustomerLocationUpdate);
 
 router.use(protect, requireRestaurant, verifySubscription);
 

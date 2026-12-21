@@ -149,11 +149,14 @@ export const Dashboard = () => {
     socket.on('order.updated', onOrderOrSyncUpdate);
     socket.on('payment-updated', onOrderOrSyncUpdate);
     socket.on('restaurant.updated', onOrderOrSyncUpdate);
+    socket.on('customer_exit_alert', onOrderOrSyncUpdate);
 
     window.addEventListener('craviti:new-order-received', onOrderOrSyncUpdate);
+    window.addEventListener('craviti:customer-exit-alert', onOrderOrSyncUpdate);
 
     return () => {
       window.removeEventListener('craviti:new-order-received', onOrderOrSyncUpdate);
+      window.removeEventListener('craviti:customer-exit-alert', onOrderOrSyncUpdate);
       socket.disconnect();
     };
   }, [restaurant?._id, dashboardData?.restaurant?._id, loadDashboard]);
@@ -457,6 +460,49 @@ export const Dashboard = () => {
           </div>
         }
       />
+
+      {/* Smart Exit Alerts Widget */}
+      {(() => {
+        const exitAlertsCount = Number(dashboardData?.smartExitAlertsCount || 0);
+        return (
+          <button
+            type="button"
+            onClick={() => navigate(restaurantPath('/orders?filter=exit_alert'))}
+            className={`w-full text-left rounded-2xl border p-4 flex items-center justify-between gap-4 transition-all cursor-pointer ${
+              exitAlertsCount > 0
+                ? 'bg-red-50 border-red-200 hover:bg-red-100/70 shadow-sm'
+                : 'bg-white border-slate-200 hover:bg-slate-50 shadow-2xs'
+            }`}
+          >
+            <div className="flex items-center gap-3">
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-lg shrink-0 ${
+                  exitAlertsCount > 0
+                    ? 'bg-red-600 text-white'
+                    : 'bg-slate-100 text-slate-400'
+                }`}
+              >
+                ⚠
+              </div>
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900">Smart Exit Alerts</h3>
+                <p
+                  className={`text-xs font-semibold ${
+                    exitAlertsCount > 0 ? 'text-red-700' : 'text-slate-500'
+                  }`}
+                >
+                  {exitAlertsCount === 0
+                    ? '0 Active Alerts'
+                    : `${exitAlertsCount} Active ${exitAlertsCount === 1 ? 'Alert' : 'Alerts'}`}
+                </p>
+              </div>
+            </div>
+            <span className="text-xs font-bold text-slate-600 flex items-center gap-1 shrink-0">
+              View Orders <FiArrowRight className="w-3.5 h-3.5" />
+            </span>
+          </button>
+        );
+      })()}
 
       {/* KPI Cards Grid (Dynamic from MongoDB) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

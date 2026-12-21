@@ -112,7 +112,9 @@ export const Orders = () => {
   const [activeMainTab, setActiveMainTab] = useState(
     MAIN_TABS.some((t) => t.key === initialTab) ? initialTab : 'active'
   );
-  const [activeSubStatus, setActiveSubStatus] = useState('all');
+  const [activeSubStatus, setActiveSubStatus] = useState(
+    searchParams.get('filter') === 'exit_alert' ? 'exit_alert' : 'all'
+  );
   const [viewMode, setViewMode] = useState('grid'); // 'grid' | 'table'
   const [searchQuery, setSearchQuery] = useState('');
   const [paymentFilter, setPaymentFilter] = useState('all');
@@ -307,7 +309,23 @@ export const Orders = () => {
     };
   }, [activeMainTab, loadLiveOrders, loadHistoricalOrders]);
 
-  // 4. Real-Time Socket.IO Subscriptions (Zero polling!)
+  // Sync URL filter/orderId params (from Dashboard Smart Exit widget or Alert Modal)
+  useEffect(() => {
+    const filterParam = searchParams.get('filter');
+    if (filterParam === 'exit_alert') {
+      setActiveMainTab('active');
+      setActiveSubStatus('exit_alert');
+    }
+    const orderIdParam = searchParams.get('orderId');
+    if (orderIdParam && liveOrders.length > 0) {
+      const target = liveOrders.find((o) => String(o._id) === String(orderIdParam));
+      if (target) {
+        setSelectedOrder(target);
+      }
+    }
+  }, [searchParams, liveOrders]);
+
+  // Real-time Socket.IO Subscriptions (Zero polling!)
   useEffect(() => {
     if (!restaurant?._id) return;
 
@@ -625,7 +643,14 @@ export const Orders = () => {
     let list = [...liveOrders];
 
     // Sub Status filter
-    if (activeSubStatus !== 'all') {
+    if (activeSubStatus === 'exit_alert') {
+      list = list.filter(
+        (o) =>
+          o.exitAlertActive &&
+          !['paid', 'paid_online', 'paid_cash'].includes(o.paymentStatus) &&
+          !['completed', 'cancelled'].includes(o.status)
+      );
+    } else if (activeSubStatus !== 'all') {
       list = list.filter((o) => o.status === activeSubStatus);
     }
 
@@ -675,9 +700,24 @@ export const Orders = () => {
   const tableColumns = [
     {
       header: 'Order #',
-      cell: (row) => (
-        <span className="font-mono font-bold text-xs text-slate-900">{safeString(row?.orderNumber)}</span>
-      ),
+      cell: (row) => {
+        const flagged =
+          row?.exitAlertActive &&
+          !['paid', 'paid_online', 'paid_cash'].includes(row?.paymentStatus) &&
+          !['completed', 'cancelled'].includes(row?.status);
+        return (
+          <div className="flex flex-col gap-1">
+            <span className="font-mono font-bold text-xs text-slate-900">
+              {safeString(row?.orderNumber)}
+            </span>
+            {flagged && (
+              <span className="inline-flex w-fit items-center px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold">
+                ⚠ Left Premises
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       header: 'Table',
@@ -1298,6 +1338,38 @@ export const Orders = () => {
                   </button>
                 );
               })}
+
+              {/* Smart Exit Alert Filter Pill */}
+              {(() => {
+                const exitAlertCount = liveOrders.filter(
+                  (o) =>
+                    o.exitAlertActive &&
+                    !['paid', 'paid_online', 'paid_cash'].includes(o.paymentStatus) &&
+                    !['completed', 'cancelled'].includes(o.status)
+                ).length;
+                if (exitAlertCount === 0 && activeSubStatus !== 'exit_alert') return null;
+                const isSelected = activeSubStatus === 'exit_alert';
+                return (
+                  <button
+                    type="button"
+                    onClick={() => setActiveSubStatus(isSelected ? 'all' : 'exit_alert')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                      isSelected
+                        ? 'bg-red-600 text-white shadow-xs'
+                        : 'bg-red-50 border border-red-200 text-red-700 hover:bg-red-100'
+                    }`}
+                  >
+                    <span>⚠ Left Premises</span>
+                    <span
+                      className={`text-[10px] px-1.5 py-0.2 rounded-full ${
+                        isSelected ? 'bg-red-800 text-white' : 'bg-red-200 text-red-800'
+                      }`}
+                    >
+                      {exitAlertCount}
+                    </span>
+                  </button>
+                );
+              })()}
             </div>
           )}
 

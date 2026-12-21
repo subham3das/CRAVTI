@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   FiX,
@@ -9,8 +9,6 @@ import {
   FiArrowRight,
   FiUser,
   FiPhone,
-  FiDollarSign,
-  FiCreditCard,
 } from 'react-icons/fi';
 import { CustomerVegBadge } from './CustomerVegBadge';
 import { CustomerFooter } from './CustomerFooter';
@@ -29,18 +27,12 @@ export const CustomerCartDrawer = ({
   tableNumber,
   restaurantName,
   isPlacingOrder,
+  disabled = false,
   hasActiveOrder = false,
-  initialPaymentMethod = 'cash',
 }) => {
+  const actionsDisabled = isPlacingOrder || disabled;
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState(initialPaymentMethod); // 'cash' | 'online'
-
-  useEffect(() => {
-    if (initialPaymentMethod) {
-      setPaymentMethod(initialPaymentMethod);
-    }
-  }, [initialPaymentMethod]);
 
   if (!isOpen) return null;
 
@@ -48,8 +40,8 @@ export const CustomerCartDrawer = ({
 
   const handlePlaceOrderSubmit = (e) => {
     e.preventDefault();
-    if (cartItems.length === 0 || isPlacingOrder) return;
-    onPlaceOrder({ customerName, customerPhone, paymentMethod });
+    if (cartItems.length === 0 || actionsDisabled) return;
+    onPlaceOrder({ customerName, customerPhone });
   };
 
   return (
@@ -146,7 +138,7 @@ export const CustomerCartDrawer = ({
                       <div className="flex items-center border border-slate-200 rounded-lg bg-white shadow-2xs">
                         <button
                           type="button"
-                          disabled={isPlacingOrder}
+                          disabled={actionsDisabled}
                           onClick={() => onUpdateQuantity(item.menuItemId, item.quantity - 1)}
                           className="w-7 h-7 flex items-center justify-center text-slate-600 hover:bg-slate-100 rounded-l-lg transition-colors disabled:opacity-40"
                         >
@@ -157,7 +149,7 @@ export const CustomerCartDrawer = ({
                         </span>
                         <button
                           type="button"
-                          disabled={isPlacingOrder}
+                          disabled={actionsDisabled}
                           onClick={() => onUpdateQuantity(item.menuItemId, item.quantity + 1)}
                           className="w-7 h-7 flex items-center justify-center text-slate-600 hover:bg-slate-100 rounded-r-lg transition-colors disabled:opacity-40"
                         >
@@ -167,7 +159,7 @@ export const CustomerCartDrawer = ({
 
                       <button
                         type="button"
-                        disabled={isPlacingOrder}
+                        disabled={actionsDisabled}
                         onClick={() => onRemoveItem(item.menuItemId)}
                         className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg transition-colors disabled:opacity-40"
                         title="Remove"
@@ -215,54 +207,14 @@ export const CustomerCartDrawer = ({
             </div>
           )}
 
-          {/* Sticky Checkout Bottom Section (Payment Method + Bill Summary + Place Order CTA) */}
+          {/* Sticky Checkout Bottom Section (Bill Summary + Place Order CTA) */}
           {cartItems.length > 0 && (
             <div
               className="sticky bottom-0 left-0 right-0 shrink-0 bg-white border-t border-slate-200/90 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] p-4 space-y-3 z-30"
               style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
             >
-              {/* Payment Method Selector */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    Payment Method
-                  </p>
-                  <span className="text-[10px] text-slate-400 font-medium">Select how to pay</span>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    disabled={isPlacingOrder}
-                    onClick={() => setPaymentMethod('cash')}
-                    className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${
-                      paymentMethod === 'cash'
-                        ? 'border-[#16A34A] bg-emerald-50 text-[#16A34A] ring-1 ring-[#16A34A]/30 shadow-2xs'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>💵</span>
-                    <span className="truncate">Pay Cash</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={isPlacingOrder}
-                    onClick={() => setPaymentMethod('online')}
-                    className={`py-2 px-3 rounded-xl border text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${
-                      paymentMethod === 'online'
-                        ? 'border-[#16A34A] bg-emerald-50 text-[#16A34A] ring-1 ring-[#16A34A]/30 shadow-2xs'
-                        : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span>💳</span>
-                    <span className="truncate">Pay Online</span>
-                  </button>
-                </div>
-              </div>
-
               {/* Bill Summary */}
-              <div className="pt-2 border-t border-slate-100 space-y-1.5">
+              <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs text-slate-600">
                   <span>Item Total</span>
                   <span className="font-medium text-slate-800">{formatCurrency(subtotal)}</span>
@@ -288,9 +240,9 @@ export const CustomerCartDrawer = ({
               {/* Place Order CTA Button */}
               <button
                 type="button"
-                disabled={isPlacingOrder}
+                disabled={actionsDisabled}
                 onClick={handlePlaceOrderSubmit}
-                className="w-full py-3.5 px-4 rounded-xl bg-[#16A34A] hover:bg-[#15803d] text-white font-bold text-sm shadow-lg shadow-emerald-500/20 flex items-center justify-between active:scale-[0.98] transition-all disabled:opacity-70 cursor-pointer"
+                className="w-full py-3.5 px-4 rounded-xl bg-[#16A34A] hover:bg-[#15803d] text-white font-bold text-sm shadow-lg shadow-emerald-500/20 flex items-center justify-between active:scale-[0.98] transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
               >
                 <div className="text-left">
                   <p className="text-[10px] uppercase tracking-wider text-emerald-100 font-medium">
@@ -310,17 +262,11 @@ export const CustomerCartDrawer = ({
                           d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                         />
                       </svg>
-                      Processing Payment...
+                      Placing Order...
                     </span>
                   ) : (
                     <>
-                      <span>
-                        {hasActiveOrder
-                          ? 'Add to Active Order'
-                          : paymentMethod === 'online'
-                          ? 'Pay Online & Order'
-                          : 'Place Order'}
-                      </span>
+                      <span>{hasActiveOrder ? 'Add to Active Order' : 'Place Order'}</span>
                       <FiArrowRight className="w-4 h-4" />
                     </>
                   )}

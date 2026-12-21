@@ -14,6 +14,7 @@ import { SOCKET_EVENTS } from '../constants/socketEvents.js';
 import { createRestaurantNotification } from './notificationService.js';
 import { calculateSellingPrice } from '../utils/discountCalculator.js';
 import { getImageUrl } from '../utils/imageUtils.js';
+import { validateRestaurantGeofence } from '../utils/geofence.js';
 import { resolveRestaurantTable } from '../utils/tableUtils.js';
 
 /**
@@ -458,10 +459,29 @@ export const placeOrderService = async (payload) => {
   }
 
   // 1. Resolve Restaurant
-  const restaurant = await Restaurant.findOne({ slug: restaurantSlug.toLowerCase() }).select('_id restaurantName slug');
+  const restaurant = await Restaurant.findOne({ slug: restaurantSlug.toLowerCase() })
+    .select('_id restaurantName slug geofence')
+    .lean();
   if (!restaurant) {
     const error = new Error('Restaurant not found');
     error.statusCode = 404;
+    throw error;
+  }
+
+  // 1b. Enforce QR Geofencing on backend before ANY QR order is created (never trust frontend)
+  const geofenceResult = validateRestaurantGeofence(
+    restaurant,
+    payload.latitude,
+    payload.longitude
+  );
+  if (!geofenceResult.allowed) {
+    const error = new Error(
+      geofenceResult.code === 'GEOFENCE_NOT_CONFIGURED'
+        ? 'Restaurant location has not been configured.'
+        : 'You are outside the restaurant service area.'
+    );
+    error.statusCode = 403;
+    error.code = geofenceResult.code || 'OUTSIDE_GEOFENCE';
     throw error;
   }
 
@@ -867,6 +887,12 @@ export const updateOrderStatusService = async (orderId, newStatus, updatedBy = '
   const settings = await RestaurantSettings.findOne({ restaurantId: order.restaurantId }).lean();
   const shouldAutoComplete = settings ? settings.autoCompleteOrder !== false : true;
 
+  // Clear any active Smart Exit Alert when order completes or cancels
+  if (['completed', 'cancelled'].includes(newStatus)) {
+    order.exitAlertActive = false;
+    order.outsideReadingsCount = 0;
+  }
+
   // 1. If status is served AND payment is paid_online -> auto complete!
   if (newStatus === 'served' && order.paymentStatus === 'paid_online' && shouldAutoComplete) {
     order.status = 'completed';
@@ -947,6 +973,11 @@ export const updatePaymentStatusService = async (orderId, paymentStatus, payment
     updatedBy,
     note: `Payment marked ${paymentStatus} via ${paymentMethod}`,
   });
+
+  if (['paid', 'paid_cash', 'paid_online'].includes(paymentStatus)) {
+    order.exitAlertActive = false;
+    order.outsideReadingsCount = 0;
+  }
 
   // 2. If status is served AND payment becomes paid -> auto complete, save order first, then generate receipt!
   const shouldCompleteOnPayment =

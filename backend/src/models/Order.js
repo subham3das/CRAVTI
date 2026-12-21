@@ -338,6 +338,46 @@ const orderSchema = new mongoose.Schema(
       type: [serviceRequestSchema],
       default: [],
     },
+    // Smart Exit Alert Telemetry (Restaurant-side operational assistant only)
+    lastKnownLatitude: {
+      type: Number,
+      default: null,
+    },
+    lastKnownLongitude: {
+      type: Number,
+      default: null,
+    },
+    lastSeenAt: {
+      type: Date,
+      default: null,
+    },
+    lastDistance: {
+      type: Number,
+      default: null,
+    },
+    outsideReadingsCount: {
+      type: Number,
+      default: 0,
+    },
+    exitStatus: {
+      type: String,
+      enum: ['inside', 'outside', 'unknown'],
+      default: 'unknown',
+    },
+    exitAlertTriggered: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    exitAlertActive: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    exitAlertTime: {
+      type: Date,
+      default: null,
+    },
     isDeleted: {
       type: Boolean,
       default: false,

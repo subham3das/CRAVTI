@@ -389,6 +389,93 @@ export const OrderDetailsModal = ({
 
           {/* Body */}
           <div className="p-4 sm:p-6 overflow-y-auto space-y-6 flex-1">
+            {/* Smart Exit Information (Shown when exit alert has been triggered or active) */}
+            {(order.exitAlertActive || order.exitAlertTriggered) && (
+              <div className="rounded-xl border border-red-200 bg-red-50/70 p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-red-700">
+                    ⚠ Smart Exit Information
+                  </span>
+                  <span
+                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      order.exitAlertActive &&
+                      !['paid', 'paid_online', 'paid_cash'].includes(order.paymentStatus) &&
+                      !['completed', 'cancelled'].includes(order.status)
+                        ? 'bg-red-600 text-white'
+                        : 'bg-emerald-100 text-emerald-700'
+                    }`}
+                  >
+                    {order.exitAlertActive &&
+                    !['paid', 'paid_online', 'paid_cash'].includes(order.paymentStatus) &&
+                    !['completed', 'cancelled'].includes(order.status)
+                      ? 'Left Premises'
+                      : 'Cleared'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+                  <div className="rounded-lg bg-white border border-red-100 p-2.5">
+                    <span className="block text-[10px] font-bold uppercase text-slate-400">
+                      Last Seen
+                    </span>
+                    <span className="font-semibold text-slate-900">
+                      {order.lastSeenAt ? formatDateTime(order.lastSeenAt) : '--'}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-white border border-red-100 p-2.5">
+                    <span className="block text-[10px] font-bold uppercase text-slate-400">
+                      Distance
+                    </span>
+                    <span className="font-semibold text-red-700">
+                      {typeof order.lastDistance === 'number'
+                        ? `${order.lastDistance} meters`
+                        : '--'}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-white border border-red-100 p-2.5">
+                    <span className="block text-[10px] font-bold uppercase text-slate-400">
+                      Status
+                    </span>
+                    <span className="font-semibold text-slate-900">
+                      {order.exitStatus === 'outside'
+                        ? 'Outside Restaurant'
+                        : order.exitStatus === 'inside'
+                        ? 'Inside Restaurant'
+                        : 'Unknown'}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-white border border-red-100 p-2.5">
+                    <span className="block text-[10px] font-bold uppercase text-slate-400">
+                      Latitude
+                    </span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {typeof order.lastKnownLatitude === 'number'
+                        ? order.lastKnownLatitude.toFixed(6)
+                        : '--'}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-white border border-red-100 p-2.5">
+                    <span className="block text-[10px] font-bold uppercase text-slate-400">
+                      Longitude
+                    </span>
+                    <span className="font-mono font-semibold text-slate-900">
+                      {typeof order.lastKnownLongitude === 'number'
+                        ? order.lastKnownLongitude.toFixed(6)
+                        : '--'}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-white border border-red-100 p-2.5">
+                    <span className="block text-[10px] font-bold uppercase text-slate-400">
+                      Alert Time
+                    </span>
+                    <span className="font-semibold text-slate-900">
+                      {order.exitAlertTime ? formatDateTime(order.exitAlertTime) : '--'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Customer & Table Meta */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="p-3 rounded-xl border border-slate-100 bg-slate-50">
