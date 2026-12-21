@@ -8,7 +8,9 @@ export const GeofenceGate = ({
   distance,
   radius,
   accuracy = null,
-  coords = null,
+  acceptableAccuracy = 100,
+  goodReadingsCount = 0,
+  requiredReadings = 3,
   isRetrying,
   onRetry,
   onGoBack,
@@ -27,8 +29,88 @@ export const GeofenceGate = ({
           Verifying Location...
         </h2>
         <p className="text-xs sm:text-sm text-zinc-400 mt-2 max-w-xs leading-relaxed">
-          Checking that you are inside the restaurant before loading the menu.
+          Waiting for a stable, accurate GPS signal before loading the menu.
         </p>
+
+        <div className="mt-5 w-full max-w-xs rounded-2xl border border-white/10 bg-zinc-900/80 p-3.5 text-xs space-y-2">
+          {typeof accuracy === 'number' && (
+            <div className="flex items-center justify-between">
+              <span className="text-zinc-400">Current GPS Accuracy</span>
+              <span
+                className={`font-mono font-bold tabular-nums ${
+                  accuracy <= acceptableAccuracy ? 'text-emerald-400' : 'text-amber-400'
+                }`}
+              >
+                ±{accuracy} m
+              </span>
+            </div>
+          )}
+          <div className="flex items-center justify-between">
+            <span className="text-zinc-400">Signal Stability</span>
+            <span className="font-mono font-semibold text-zinc-200 tabular-nums">
+              {goodReadingsCount}/{requiredReadings} readings
+            </span>
+          </div>
+          <div className="flex gap-1.5 pt-0.5">
+            {Array.from({ length: requiredReadings }).map((_, idx) => (
+              <span
+                key={idx}
+                className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${
+                  idx < goodReadingsCount ? 'bg-[#FF6A00]' : 'bg-white/10'
+                }`}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === 'stabilizing') {
+    return (
+      <div className="min-h-screen w-full bg-[#09090B] text-[#FFFFFF] flex flex-col items-center justify-center p-6 text-center">
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25 }}
+          className="w-full max-w-sm rounded-3xl border border-white/10 bg-zinc-900/90 p-7 shadow-2xl space-y-5"
+        >
+          <div className="w-16 h-16 rounded-2xl bg-[#FF6A00]/15 border border-[#FF6A00]/40 text-[#FF6A00] flex items-center justify-center mx-auto">
+            <FiMapPin className="w-8 h-8" />
+          </div>
+
+          <div className="space-y-2.5">
+            <h2 className="text-xl font-extrabold tracking-tight text-white">
+              Unable to obtain an accurate GPS signal.
+            </h2>
+            <p className="text-sm text-zinc-200 leading-relaxed">
+              Please move near a window or open area.
+            </p>
+            <p className="text-xs text-zinc-400 leading-relaxed">
+              You can retry location.
+            </p>
+            {typeof accuracy === 'number' && (
+              <div className="rounded-2xl border border-white/10 bg-[#09090B]/70 px-4 py-3 mt-3">
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                  Current GPS Accuracy
+                </span>
+                <span className="mt-1 block text-xl font-extrabold font-mono text-amber-400 tabular-nums">
+                  ±{accuracy} m
+                </span>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            disabled={isRetrying}
+            onClick={onRetry}
+            className={`w-full py-3 px-4 rounded-xl ${ACCENT_BG} text-white font-bold text-sm flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-60 cursor-pointer`}
+          >
+            <FiRefreshCw className={`w-4 h-4 ${isRetrying ? 'animate-spin' : ''}`} />
+            <span>{isRetrying ? 'Checking Location...' : 'Retry Location'}</span>
+          </button>
+        </motion.div>
       </div>
     );
   }
@@ -55,17 +137,6 @@ export const GeofenceGate = ({
       title = 'Restaurant Location Not Configured';
       subtitle = 'Restaurant location has not been configured.';
       helper = 'Please contact the restaurant.';
-      break;
-    case 'low_accuracy':
-      title = 'Low GPS Accuracy';
-      subtitle =
-        typeof accuracy === 'number'
-          ? `GPS accuracy is too low (±${accuracy} m).`
-          : 'GPS accuracy is too low to verify your position.';
-      helper = 'Please move near a window or open area, enable precise location, and retry.';
-      showStats = true;
-      showGoBack = true;
-      retryLabel = 'Retry Location';
       break;
     case 'outside':
       title = 'Outside Restaurant Area';
@@ -105,46 +176,22 @@ export const GeofenceGate = ({
         </div>
 
         {showStats && (
-          <div className="space-y-3 pt-1">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-2xl border border-white/10 bg-[#09090B]/70 p-3.5">
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                  Distance from Restaurant
-                </span>
-                <span className="mt-1 block text-lg font-extrabold text-[#FF6A00] tabular-nums">
-                  {typeof distance === 'number' ? `${distance} m` : '--'}
-                </span>
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-[#09090B]/70 p-3.5">
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                  Allowed Radius
-                </span>
-                <span className="mt-1 block text-lg font-extrabold text-white tabular-nums">
-                  {typeof radius === 'number' ? `${radius} m` : '--'}
-                </span>
-              </div>
+          <div className="grid grid-cols-2 gap-3 pt-1">
+            <div className="rounded-2xl border border-white/10 bg-[#09090B]/70 p-3.5">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                Distance from Restaurant
+              </span>
+              <span className="mt-1 block text-lg font-extrabold text-[#FF6A00] tabular-nums">
+                {typeof distance === 'number' ? `${distance} m` : '--'}
+              </span>
             </div>
-
-            {/* TEMPORARY TESTING READOUT: GPS accuracy & coordinates */}
-            <div className="rounded-2xl border border-white/10 bg-[#09090B]/70 p-3 text-left text-[11px] space-y-1">
-              <div className="flex justify-between">
-                <span className="text-zinc-400">GPS Accuracy</span>
-                <span className="font-mono font-bold text-amber-400 tabular-nums">
-                  {typeof accuracy === 'number' ? `±${accuracy} m` : '--'}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-zinc-400">GPS Tolerance</span>
-                <span className="font-mono text-zinc-200 tabular-nums">+10 m</span>
-              </div>
-              {coords && (
-                <div className="flex justify-between">
-                  <span className="text-zinc-400">Your Coords</span>
-                  <span className="font-mono text-zinc-300 tabular-nums">
-                    {coords.latitude.toFixed(6)}, {coords.longitude.toFixed(6)}
-                  </span>
-                </div>
-              )}
+            <div className="rounded-2xl border border-white/10 bg-[#09090B]/70 p-3.5">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                Allowed Radius
+              </span>
+              <span className="mt-1 block text-lg font-extrabold text-white tabular-nums">
+                {typeof radius === 'number' ? `${radius} m` : '--'}
+              </span>
             </div>
           </div>
         )}
@@ -180,7 +227,6 @@ export const LocationPausedOverlay = ({
   isVisible,
   distance,
   radius,
-  accuracy = null,
   isRetrying,
   onRetry,
 }) => (
@@ -213,31 +259,23 @@ export const LocationPausedOverlay = ({
           </div>
 
           {typeof distance === 'number' && typeof radius === 'number' && (
-            <div className="space-y-2.5">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-xl border border-white/10 bg-zinc-900/90 p-3">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                    Distance
-                  </span>
-                  <span className="mt-1 block text-base font-extrabold text-[#FF6A00] tabular-nums">
-                    {distance} m
-                  </span>
-                </div>
-                <div className="rounded-xl border border-white/10 bg-zinc-900/90 p-3">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                    Allowed Radius
-                  </span>
-                  <span className="mt-1 block text-base font-extrabold text-white tabular-nums">
-                    {radius} m
-                  </span>
-                </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-xl border border-white/10 bg-zinc-900/90 p-3">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                  Distance
+                </span>
+                <span className="mt-1 block text-base font-extrabold text-[#FF6A00] tabular-nums">
+                  {distance} m
+                </span>
               </div>
-              {typeof accuracy === 'number' && (
-                <div className="rounded-xl border border-white/10 bg-zinc-900/90 px-3 py-2 flex justify-between text-[11px]">
-                  <span className="text-zinc-400">GPS Accuracy</span>
-                  <span className="font-mono font-bold text-amber-400">±{accuracy} m</span>
-                </div>
-              )}
+              <div className="rounded-xl border border-white/10 bg-zinc-900/90 p-3">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                  Allowed Radius
+                </span>
+                <span className="mt-1 block text-base font-extrabold text-white tabular-nums">
+                  {radius} m
+                </span>
+              </div>
             </div>
           )}
 

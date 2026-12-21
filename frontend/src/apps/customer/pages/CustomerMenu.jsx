@@ -103,15 +103,6 @@ const CustomerMenuContent = () => {
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
   // QR Geofencing validation (gates initial menu load + revalidates every 30s)
-  useEffect(() => {
-    console.log('[Geofence] CustomerMenu mounted', {
-      restaurantSlug,
-      activeTable,
-      isSecureContext: typeof window !== 'undefined' ? window.isSecureContext : null,
-      origin: typeof window !== 'undefined' ? window.location.origin : '',
-    });
-  }, [restaurantSlug, activeTable]);
-
   const geofence = useCustomerGeofence({
     restaurantSlug,
     enabled: Boolean(restaurantSlug),
@@ -606,7 +597,9 @@ const CustomerMenuContent = () => {
         distance={geofence.distance}
         radius={geofence.radius}
         accuracy={geofence.accuracy}
-        coords={geofence.coords}
+        acceptableAccuracy={geofence.acceptableAccuracy}
+        goodReadingsCount={geofence.goodReadingsCount}
+        requiredReadings={geofence.requiredReadings}
         isRetrying={geofence.isRetrying}
         onRetry={geofence.retry}
         onGoBack={() => {
@@ -1081,7 +1074,6 @@ const CustomerMenuContent = () => {
         isVisible={geofence.isPaused}
         distance={geofence.distance}
         radius={geofence.radius}
-        accuracy={geofence.accuracy}
         isRetrying={geofence.isRetrying}
         onRetry={geofence.retry}
       />

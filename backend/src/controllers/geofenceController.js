@@ -2,7 +2,11 @@ import mongoose from 'mongoose';
 import { Restaurant } from '../models/Restaurant.js';
 import { Order } from '../models/Order.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
-import { validateRestaurantGeofence, isValidCoordinate } from '../utils/geofence.js';
+import {
+  validateRestaurantGeofence,
+  isValidCoordinate,
+  getAcceptableAccuracy,
+} from '../utils/geofence.js';
 import { emitToRestaurant } from '../config/socket.js';
 import { HTTP_STATUS } from '../constants/index.js';
 
@@ -30,7 +34,7 @@ export const validateMenuGeofence = asyncHandler(async (req, res) => {
       _id: restaurantId,
       isDeleted: { $ne: true },
     })
-      .select('_id restaurantName slug geofence')
+      .select('_id slug geofence')
       .lean();
   } else if (restaurantSlug && typeof restaurantSlug === 'string') {
     const cleanSlug = restaurantSlug.trim().toLowerCase();
@@ -42,7 +46,7 @@ export const validateMenuGeofence = asyncHandler(async (req, res) => {
       ],
       isDeleted: { $ne: true },
     })
-      .select('_id restaurantName slug geofence')
+      .select('_id slug geofence')
       .lean();
   }
 
@@ -53,12 +57,15 @@ export const validateMenuGeofence = asyncHandler(async (req, res) => {
     });
   }
 
-  const result = validateRestaurantGeofence(restaurant, latitude, longitude, accuracy);
+  const result = validateRestaurantGeofence(restaurant, latitude, longitude);
 
   if (result.allowed) {
     const payload = { allowed: true };
     if (typeof result.distance === 'number') payload.distance = result.distance;
     if (typeof result.radius === 'number') payload.radius = result.radius;
+    if (typeof result.acceptableAccuracy === 'number') {
+      payload.acceptableAccuracy = result.acceptableAccuracy;
+    }
     return res.status(HTTP_STATUS.OK).json(payload);
   }
 
@@ -67,31 +74,27 @@ export const validateMenuGeofence = asyncHandler(async (req, res) => {
       ? Number(accuracy)
       : null;
 
-  // Report poor GPS accuracy (> 50 m) instead of falsely labeling customer outside
+  const acceptableAccuracy =
+    typeof result.acceptableAccuracy === 'number'
+      ? result.acceptableAccuracy
+      : getAcceptableAccuracy(result.radius);
+
+  // Poor GPS accuracy (> acceptableAccuracy) is never proof that the customer is outside
   if (
     result.code === 'OUTSIDE_GEOFENCE' &&
     accNum !== null &&
     Number.isFinite(accNum) &&
-    accNum > 50
+    accNum > acceptableAccuracy
   ) {
     const roundedAcc = Math.round(accNum);
-    console.warn(
-      '[GeofenceDebug] Low GPS accuracy reported instead of outside rejection:',
-      JSON.stringify({
-        restaurantId: String(restaurant._id),
-        restaurantName: restaurant.restaurantName || null,
-        gpsAccuracy: roundedAcc,
-        calculatedHaversineDistance: result.distance,
-        configuredRadius: result.radius,
-      })
-    );
     return res.status(HTTP_STATUS.OK).json({
       allowed: false,
       lowAccuracy: true,
       accuracy: roundedAcc,
+      acceptableAccuracy,
       distance: result.distance,
       radius: result.radius,
-      reason: `GPS accuracy is too low (±${roundedAcc} m). Please move near a window or open area and retry.`,
+      reason: 'Unable to obtain an accurate GPS signal. Please move near a window or open area.',
     });
   }
 
@@ -101,6 +104,9 @@ export const validateMenuGeofence = asyncHandler(async (req, res) => {
   };
   if (typeof result.distance === 'number') payload.distance = result.distance;
   if (typeof result.radius === 'number') payload.radius = result.radius;
+  if (typeof result.acceptableAccuracy === 'number') {
+    payload.acceptableAccuracy = acceptableAccuracy;
+  }
   return res.status(HTTP_STATUS.OK).json(payload);
 });
 

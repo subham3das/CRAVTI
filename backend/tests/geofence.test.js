@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import {
   calculateDistance,
   validateRestaurantGeofence,
+  getAcceptableAccuracy,
   GPS_TOLERANCE_METERS,
 } from '../src/utils/geofence.js';
+import { getAcceptableAccuracy as getFrontendAcceptableAccuracy } from '../../frontend/src/apps/customer/utils/geofenceAccuracy.js';
 
 describe('Geofence Haversine Distance & Validation', () => {
   it('returns less than 1 meter (and fails if > 5 m) for nearly identical coordinates', () => {
@@ -78,5 +80,22 @@ describe('Geofence Haversine Distance & Validation', () => {
     assert.equal(outside.code, 'OUTSIDE_GEOFENCE');
     assert.equal(outside.distance, 1112);
     assert.equal(outside.radius, 50);
+    assert.equal(outside.acceptableAccuracy, 50);
+  });
+
+  it('computes identical dynamic acceptableAccuracy = clamp(radius, 50, 100) on backend and frontend', () => {
+    const cases = [
+      [30, 50],
+      [50, 50],
+      [80, 80],
+      [100, 100],
+      [150, 100],
+      [300, 100],
+    ];
+
+    for (const [radius, expected] of cases) {
+      assert.equal(getAcceptableAccuracy(radius), expected);
+      assert.equal(getFrontendAcceptableAccuracy(radius), expected);
+    }
   });
 });

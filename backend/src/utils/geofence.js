@@ -5,6 +5,21 @@
 
 const EARTH_RADIUS_METERS = 6371000;
 export const GPS_TOLERANCE_METERS = 10;
+export const MIN_ACCEPTABLE_ACCURACY_METERS = 50;
+export const MAX_ACCEPTABLE_ACCURACY_METERS = 100;
+
+/**
+ * Calculates the acceptable GPS accuracy threshold from a restaurant's geofence radius.
+ * Always clamped between 50 m and 100 m.
+ */
+export const getAcceptableAccuracy = (radius) => {
+  const radNum = Number(radius);
+  const base = Number.isFinite(radNum) && radNum > 0 ? radNum : MAX_ACCEPTABLE_ACCURACY_METERS;
+  return Math.min(
+    MAX_ACCEPTABLE_ACCURACY_METERS,
+    Math.max(MIN_ACCEPTABLE_ACCURACY_METERS, Math.round(base))
+  );
+};
 
 const toRadians = (degrees) => (degrees * Math.PI) / 180;
 
@@ -28,25 +43,10 @@ export const isValidCoordinate = (lat, lng) => {
  * Calculates the distance in meters between two geographic coordinates using the Haversine formula.
  */
 export const calculateDistance = (lat1, lng1, lat2, lng2) => {
-  const lat1Num = Number(lat1);
-  const lng1Num = Number(lng1);
-  const lat2Num = Number(lat2);
-  const lng2Num = Number(lng2);
-
-  console.log(
-    '[GeofenceDebug] calculateDistance received:',
-    JSON.stringify({
-      lat1: lat1Num,
-      lng1: lng1Num,
-      lat2: lat2Num,
-      lng2: lng2Num,
-    })
-  );
-
-  const phi1 = toRadians(lat1Num);
-  const phi2 = toRadians(lat2Num);
-  const deltaPhi = toRadians(lat2Num - lat1Num);
-  const deltaLambda = toRadians(lng2Num - lng1Num);
+  const phi1 = toRadians(Number(lat1));
+  const phi2 = toRadians(Number(lat2));
+  const deltaPhi = toRadians(Number(lat2) - Number(lat1));
+  const deltaLambda = toRadians(Number(lng2) - Number(lng1));
 
   const sinHalfPhi = Math.sin(deltaPhi / 2);
   const sinHalfLambda = Math.sin(deltaLambda / 2);
@@ -79,8 +79,7 @@ export const isInsideRadius = (distance, radius, tolerance = GPS_TOLERANCE_METER
 export const validateRestaurantGeofence = (
   restaurant,
   customerLat,
-  customerLng,
-  gpsAccuracy = null
+  customerLng
 ) => {
   const geofence = restaurant?.geofence || {};
 
@@ -111,62 +110,23 @@ export const validateRestaurantGeofence = (
     typeof geofence.radius === 'number' && Number.isFinite(geofence.radius)
       ? geofence.radius
       : 100;
-
-  const restaurantLat = Number(geofence.latitude);
-  const restaurantLng = Number(geofence.longitude);
-  const custLat = Number(customerLat);
-  const custLng = Number(customerLng);
-
-  console.log(
-    '[GeofenceDebug] Calling calculateDistance with:',
-    JSON.stringify({
-      restaurantId: restaurant?._id ? String(restaurant._id) : null,
-      restaurantName: restaurant?.restaurantName || null,
-      lat1: restaurantLat,
-      lng1: restaurantLng,
-      lat2: custLat,
-      lng2: custLng,
-    })
-  );
+  const acceptableAccuracy = getAcceptableAccuracy(radius);
 
   const rawDistance = calculateDistance(
-    restaurantLat,
-    restaurantLng,
-    custLat,
-    custLng
+    Number(geofence.latitude),
+    Number(geofence.longitude),
+    Number(customerLat),
+    Number(customerLng)
   );
   const roundedDistance = Math.round(rawDistance);
   const allowed = isInsideRadius(rawDistance, radius, GPS_TOLERANCE_METERS);
-
-  const reason = allowed
-    ? null
-    : 'Outside restaurant service area.';
-
-  // TEMPORARY DEBUG LOG — all 10 fields from the SAME validation request
-  console.log(
-    '[GeofenceDebug]',
-    JSON.stringify({
-      restaurantId: restaurant?._id ? String(restaurant._id) : null,
-      restaurantName: restaurant?.restaurantName || null,
-      restaurantLatitude: Number(geofence.latitude),
-      restaurantLongitude: Number(geofence.longitude),
-      customerLatitude: Number(customerLat),
-      customerLongitude: Number(customerLng),
-      gpsAccuracy: gpsAccuracy !== null && gpsAccuracy !== undefined ? Number(gpsAccuracy) : null,
-      calculatedHaversineDistance: roundedDistance,
-      rawHaversineDistance: Number(rawDistance.toFixed(2)),
-      configuredRadius: radius,
-      gpsTolerance: GPS_TOLERANCE_METERS,
-      decision: allowed ? 'ALLOWED' : 'REJECTED',
-      rejectionReason: reason,
-    })
-  );
 
   if (allowed) {
     return {
       allowed: true,
       distance: roundedDistance,
       radius,
+      acceptableAccuracy,
     };
   }
 
@@ -174,6 +134,7 @@ export const validateRestaurantGeofence = (
     allowed: false,
     distance: roundedDistance,
     radius,
+    acceptableAccuracy,
     reason: 'Outside restaurant service area.',
     code: 'OUTSIDE_GEOFENCE',
   };

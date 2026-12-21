@@ -1,334 +1,528 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { validateGeofenceApi } from '../../../shared/services/orderService';
+import {
+  MAX_ACCEPTABLE_ACCURACY_METERS,
+  getAcceptableAccuracy,
+} from '../utils/geofenceAccuracy';
 
-const CACHE_TTL_MS = 30 * 1000;
 const REVALIDATE_INTERVAL_MS = 30 * 1000;
+const STABILIZATION_TIMEOUT_MS = 30 * 1000;
+const WATCH_RESTART_DELAY_MS = 1500;
+const MAX_WATCH_RESTARTS = 2;
+
+const MAX_STORED_READINGS = 5;
+const BEST_READINGS_TO_AVERAGE = 3;
+
 const GEO_OPTIONS = {
   enableHighAccuracy: true,
-  timeout: 10000,
+  timeout: 60000,
   maximumAge: 0,
 };
-
-// In-memory + sessionStorage cache to avoid unnecessary API calls within 30s
-const memoryCache = new Map();
 
 const getCacheKey = (restaurantSlug, restaurantId) =>
   `craviti_geofence_${String(restaurantId || restaurantSlug || '').toLowerCase()}`;
 
-const readValidCache = (key) => {
-  const now = Date.now();
-  const mem = memoryCache.get(key);
-  if (mem && mem.allowed && now - mem.timestamp < CACHE_TTL_MS) {
-    return mem;
-  }
-  try {
-    const raw = sessionStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (parsed && parsed.allowed && now - parsed.timestamp < CACHE_TTL_MS) {
-      memoryCache.set(key, parsed);
-      return parsed;
-    }
-  } catch {
-    // Ignore storage errors (e.g. Safari private mode)
-  }
-  return null;
-};
-
-const writeCache = (key, entry) => {
-  memoryCache.set(key, entry);
-  try {
-    sessionStorage.setItem(key, JSON.stringify(entry));
-  } catch {
-    // Ignore storage errors
-  }
-};
-
-const clearCache = (key) => {
-  memoryCache.delete(key);
+const clearLegacyCache = (key) => {
   try {
     sessionStorage.removeItem(key);
   } catch {
-    // Ignore storage errors
+    // Ignore storage errors (e.g. Safari private mode)
   }
 };
 
-const getCurrentPositionAsync = () =>
-  new Promise((resolve, reject) => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) {
-      const err = new Error('GEOLOCATION_UNSUPPORTED');
-      err.code = 'UNSUPPORTED';
-      reject(err);
-      return;
-    }
-    if (typeof window !== 'undefined' && window.isSecureContext === false) {
-      console.warn(
-        '[Geofence] Insecure context detected (not HTTPS or localhost). Browser geolocation requires a secure context.',
-        window.location.origin
-      );
-    }
-    console.log('[Geofence] Requesting geolocation permission');
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        console.log('[Geofence] Permission granted', {
-          latitude: position?.coords?.latitude,
-          longitude: position?.coords?.longitude,
-          accuracy: position?.coords?.accuracy,
-        });
-        resolve(position);
-      },
-      (error) => {
-        if (error?.code === 1) {
-          console.warn('[Geofence] Permission denied', error?.message);
-        } else {
-          console.warn('[Geofence] Geolocation error', {
-            code: error?.code,
-            message: error?.message,
-          });
-        }
-        reject(error);
-      },
-      GEO_OPTIONS
-    );
-  });
+const isValidReading = (position) => {
+  const lat = Number(position?.coords?.latitude);
+  const lng = Number(position?.coords?.longitude);
+  const acc = Number(position?.coords?.accuracy);
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180 &&
+    Number.isFinite(acc) &&
+    acc > 0
+  );
+};
+
+const selectBestReadings = (readings, acceptableAccuracy) =>
+  readings
+    .filter((r) => r.accuracy <= acceptableAccuracy)
+    .sort((a, b) => a.accuracy - b.accuracy)
+    .slice(0, MAX_STORED_READINGS);
+
+const averageBestReadings = (readings) => {
+  const best = readings
+    .slice()
+    .sort((a, b) => a.accuracy - b.accuracy)
+    .slice(0, BEST_READINGS_TO_AVERAGE);
+
+  let latSum = 0;
+  let lngSum = 0;
+  let accSum = 0;
+
+  for (const r of best) {
+    latSum += r.latitude;
+    lngSum += r.longitude;
+    accSum += r.accuracy;
+  }
+
+  return {
+    latitude: latSum / best.length,
+    longitude: lngSum / best.length,
+    accuracy: Math.round(accSum / best.length),
+  };
+};
 
 /**
  * Customer QR Geofencing hook:
- * 1. Gates initial menu load behind geolocation + backend validation.
- * 2. Caches successful validation for 30s.
- * 3. Continuously revalidates every 30s after menu loads, pausing ordering (without clearing cart)
- *    if the customer leaves the geofence and auto-resuming when they return.
+ * - Single watchPosition() instance (enableHighAccuracy: true, timeout: 60000, maximumAge: 0).
+ * - Dynamic accuracy threshold shared with backend: clamp(radius, 50, 100).
+ * - Keeps up to the best 5 readings with accuracy <= acceptableAccuracy (non-consecutive).
+ * - Sorts by accuracy and averages the best 3 readings before validating.
+ * - Maximum 30s stabilization window: if no usable readings arrive, shows a retryable
+ *   signal screen and NEVER falsely displays "Outside Restaurant".
+ * - Continuous 30s revalidation after entering the menu using the same stabilization logic.
  */
 export const useCustomerGeofence = ({ restaurantSlug, restaurantId = null, enabled = true }) => {
-  const [status, setStatus] = useState('checking'); // 'checking' | 'allowed' | 'outside' | 'not_configured' | 'denied' | 'unavailable' | 'unsupported'
+  const [status, setStatus] = useState('checking'); // 'checking' | 'stabilizing' | 'allowed' | 'outside' | 'not_configured' | 'denied' | 'unavailable' | 'unsupported'
   const [distance, setDistance] = useState(null);
   const [radius, setRadius] = useState(null);
   const [accuracy, setAccuracy] = useState(null);
+  const [acceptableAccuracy, setAcceptableAccuracy] = useState(MAX_ACCEPTABLE_ACCURACY_METERS);
+  const [goodReadingsCount, setGoodReadingsCount] = useState(0);
   const [reason, setReason] = useState('');
   const [coords, setCoords] = useState(null);
   const [isPaused, setIsPaused] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
   const [hasEnteredMenu, setHasEnteredMenu] = useState(false);
 
-  const hasEnteredMenuRef = useRef(false);
-  const inFlightRef = useRef(false);
   const mountedRef = useRef(true);
+  const hasEnteredMenuRef = useRef(false);
+  const watchIdRef = useRef(null);
+  const stabilizationTimerRef = useRef(null);
+  const restartTimerRef = useRef(null);
+  const watchRestartCountRef = useRef(0);
+  const bestReadingsRef = useRef([]);
+  const acceptableAccuracyRef = useRef(MAX_ACCEPTABLE_ACCURACY_METERS);
+  const lastAccuracyRef = useRef(null);
+  const lastGoodCountRef = useRef(0);
+  const validatingRef = useRef(false);
+  const runGenerationRef = useRef(0);
+
+  const cacheKey = getCacheKey(restaurantSlug, restaurantId);
+
+  const updateAccuracyIfChanged = useCallback((roundedAcc) => {
+    if (lastAccuracyRef.current !== roundedAcc) {
+      lastAccuracyRef.current = roundedAcc;
+      setAccuracy(roundedAcc);
+    }
+  }, []);
+
+  const updateGoodCountIfChanged = useCallback((count) => {
+    if (lastGoodCountRef.current !== count) {
+      lastGoodCountRef.current = count;
+      setGoodReadingsCount(count);
+    }
+  }, []);
+
+  const clearTimers = useCallback(() => {
+    if (stabilizationTimerRef.current !== null) {
+      clearTimeout(stabilizationTimerRef.current);
+      stabilizationTimerRef.current = null;
+    }
+    if (restartTimerRef.current !== null) {
+      clearTimeout(restartTimerRef.current);
+      restartTimerRef.current = null;
+    }
+  }, []);
+
+  const stopWatch = useCallback(() => {
+    if (
+      watchIdRef.current !== null &&
+      typeof navigator !== 'undefined' &&
+      navigator.geolocation
+    ) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+    }
+    watchIdRef.current = null;
+  }, []);
+
+  const stopAll = useCallback(() => {
+    clearTimers();
+    stopWatch();
+  }, [clearTimers, stopWatch]);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      runGenerationRef.current += 1;
+      stopAll();
     };
-  }, []);
+  }, [stopAll]);
 
-  const cacheKey = getCacheKey(restaurantSlug, restaurantId);
+  const validateCoordinates = useCallback(
+    async ({ latitude, longitude, avgAccuracy, isBackground, generation }) => {
+      if (!mountedRef.current || generation !== runGenerationRef.current) return null;
 
-  const runValidation = useCallback(
-    async ({ bypassCache = false, isBackground = false } = {}) => {
-      if (!enabled || (!restaurantSlug && !restaurantId)) return;
-      if (inFlightRef.current) return;
+      const payload = {
+        ...(restaurantId ? { restaurantId } : {}),
+        ...(restaurantSlug ? { restaurantSlug } : {}),
+        latitude,
+        longitude,
+        accuracy: avgAccuracy,
+      };
 
-      console.log('[Geofence] useCustomerGeofence started', {
-        restaurantSlug,
-        restaurantId,
-        isSecureContext: typeof window !== 'undefined' ? window.isSecureContext : null,
-        origin: typeof window !== 'undefined' ? window.location.origin : '',
-        bypassCache,
-        isBackground,
-      });
+      const res = await validateGeofenceApi(payload);
+      if (!mountedRef.current || generation !== runGenerationRef.current) return null;
 
-      // Reuse cached successful validation within 30 seconds only when explicitly not retrying
-      if (!bypassCache && !isBackground) {
-        const cached = readValidCache(cacheKey);
-        if (cached) {
-          console.log('[Geofence] Reusing cached validation result (within 30s)', cached);
-          if (!mountedRef.current) return;
-          setStatus('allowed');
-          setCoords(cached.coords || null);
-          setDistance(typeof cached.distance === 'number' ? cached.distance : null);
-          setRadius(typeof cached.radius === 'number' ? cached.radius : null);
-          setReason('');
-          setIsPaused(false);
-          hasEnteredMenuRef.current = true;
-          setHasEnteredMenu(true);
-          return;
+      // Sync frontend threshold with the restaurant's exact backend threshold
+      const backendRadius = typeof res?.radius === 'number' ? res.radius : null;
+      const backendThreshold =
+        typeof res?.acceptableAccuracy === 'number'
+          ? res.acceptableAccuracy
+          : backendRadius !== null
+          ? getAcceptableAccuracy(backendRadius)
+          : acceptableAccuracyRef.current;
+
+      if (acceptableAccuracyRef.current !== backendThreshold) {
+        acceptableAccuracyRef.current = backendThreshold;
+        setAcceptableAccuracy(backendThreshold);
+        bestReadingsRef.current = selectBestReadings(bestReadingsRef.current, backendThreshold);
+      }
+
+      const nextCoords = { latitude, longitude };
+
+      if (res?.allowed === true) {
+        const distVal = typeof res.distance === 'number' ? res.distance : null;
+        setCoords(nextCoords);
+        setDistance(distVal);
+        setRadius(backendRadius);
+        updateAccuracyIfChanged(avgAccuracy);
+        setReason('');
+        setStatus('allowed');
+        setIsPaused(false);
+        setIsRetrying(false);
+        hasEnteredMenuRef.current = true;
+        setHasEnteredMenu(true);
+        return { outcome: 'allowed' };
+      }
+
+      const backendReason = String(res?.reason || '');
+      const isNotConfigured = backendReason.toLowerCase().includes('not configured');
+      const isLowAccuracy =
+        Boolean(res?.lowAccuracy) || avgAccuracy > backendThreshold;
+
+      // Poor GPS accuracy alone must never label a customer as outside
+      if (isLowAccuracy && !isNotConfigured) {
+        if (!isBackground) {
+          updateAccuracyIfChanged(avgAccuracy);
+          updateGoodCountIfChanged(bestReadingsRef.current.length);
         }
+        return { outcome: 'low_accuracy' };
       }
 
-      inFlightRef.current = true;
-      if (!isBackground && !hasEnteredMenuRef.current) {
-        setStatus('checking');
+      clearLegacyCache(cacheKey);
+      setCoords(nextCoords);
+      setDistance(typeof res?.distance === 'number' ? res.distance : null);
+      setRadius(backendRadius);
+      updateAccuracyIfChanged(avgAccuracy);
+      setIsRetrying(false);
+
+      if (hasEnteredMenuRef.current && !isNotConfigured) {
+        setIsPaused(true);
+        setReason(backendReason || 'You are now outside the restaurant.');
+      } else {
+        setStatus(isNotConfigured ? 'not_configured' : 'outside');
+        setReason(backendReason || 'Outside restaurant service area.');
+        setIsPaused(false);
       }
-      if (!isBackground) {
+
+      return { outcome: isNotConfigured ? 'not_configured' : 'outside' };
+    },
+    [cacheKey, restaurantId, restaurantSlug, updateAccuracyIfChanged, updateGoodCountIfChanged]
+  );
+
+  const startAcquisition = useCallback(
+    ({ isBackground = false, preserveRestartCount = false, preserveReadings = false, deadlineRemainingMs = STABILIZATION_TIMEOUT_MS } = {}) => {
+      if (!enabled || (!restaurantSlug && !restaurantId)) return;
+      if (isBackground && (watchIdRef.current !== null || validatingRef.current)) return;
+
+      stopWatch();
+      clearTimers();
+
+      const generation = preserveRestartCount
+        ? runGenerationRef.current
+        : (runGenerationRef.current += 1);
+
+      if (!preserveReadings) {
+        bestReadingsRef.current = [];
+        updateGoodCountIfChanged(0);
+      }
+      if (!preserveRestartCount) {
+        watchRestartCountRef.current = 0;
+        validatingRef.current = false;
+      }
+
+      if (typeof navigator === 'undefined' || !navigator.geolocation) {
+        if (!isBackground) {
+          clearLegacyCache(cacheKey);
+          setStatus('unsupported');
+          setReason('Location is not supported on this device.');
+          setIsRetrying(false);
+        }
+        return;
+      }
+
+      if (!isBackground && !preserveRestartCount) {
+        setStatus('checking');
+        setReason('');
         setIsRetrying(true);
       }
 
-      try {
-        let position;
+      const startedAt = Date.now();
+      const timeoutMs = Math.max(1000, deadlineRemainingMs);
+
+      const submitReadings = async (readingsToUse) => {
+        if (!mountedRef.current || generation !== runGenerationRef.current) return;
+        const averaged = averageBestReadings(readingsToUse);
+        validatingRef.current = true;
+        stopWatch();
+        clearTimers();
+
         try {
-          position = await getCurrentPositionAsync();
-        } catch (geoErr) {
-          if (!mountedRef.current) return;
-
-          if (geoErr?.code === 'UNSUPPORTED') {
-            clearCache(cacheKey);
-            if (hasEnteredMenuRef.current) {
-              setIsPaused(true);
-              setReason('Location is not supported on this device.');
-            } else {
-              setStatus('unsupported');
-              setReason('Location is not supported on this device.');
-            }
-            return;
-          }
-
-          if (geoErr?.code === 1) {
-            clearCache(cacheKey);
-            if (hasEnteredMenuRef.current) {
-              setIsPaused(true);
-              setReason('Please allow location access to continue.');
-            } else {
-              setStatus('denied');
-              setReason('Please allow location access to continue.');
-            }
-            return;
-          }
-
-          // Timeout (3) or position unavailable (2)
-          clearCache(cacheKey);
-          if (hasEnteredMenuRef.current) {
-            setIsPaused(true);
-            setReason('Unable to determine your location. Please enable GPS and try again.');
-          } else {
-            setStatus('unavailable');
-            setReason('Unable to determine your location. Please enable GPS and try again.');
-          }
-          return;
-        }
-
-        const lat = Number(position?.coords?.latitude);
-        const lng = Number(position?.coords?.longitude);
-        const gpsAccuracy =
-          typeof position?.coords?.accuracy === 'number' &&
-          Number.isFinite(position.coords.accuracy)
-            ? Math.round(position.coords.accuracy)
-            : null;
-        const nextCoords = { latitude: lat, longitude: lng };
-        setAccuracy(gpsAccuracy);
-
-        const payload = {
-          ...(restaurantId ? { restaurantId } : {}),
-          ...(restaurantSlug ? { restaurantSlug } : {}),
-          latitude: lat,
-          longitude: lng,
-          ...(gpsAccuracy !== null ? { accuracy: gpsAccuracy } : {}),
-        };
-
-        console.log('[Geofence] Geofence validation started', payload);
-        const res = await validateGeofenceApi(payload);
-        console.log('[Geofence] Geofence validation result', {
-          customerLatitude: lat,
-          customerLongitude: lng,
-          gpsAccuracy,
-          calculatedHaversineDistance: res?.distance ?? null,
-          configuredRadius: res?.radius ?? null,
-          gpsTolerance: 10,
-          decision: res?.allowed === true ? 'ALLOWED' : 'REJECTED',
-          reason: res?.reason || null,
-        });
-        if (!mountedRef.current) return;
-
-        if (res?.allowed === true) {
-          const distVal = typeof res.distance === 'number' ? res.distance : null;
-          const radVal = typeof res.radius === 'number' ? res.radius : null;
-
-          writeCache(cacheKey, {
-            allowed: true,
-            coords: nextCoords,
-            distance: distVal,
-            radius: radVal,
-            timestamp: Date.now(),
+          const result = await validateCoordinates({
+            latitude: averaged.latitude,
+            longitude: averaged.longitude,
+            avgAccuracy: averaged.accuracy,
+            isBackground,
+            generation,
           });
 
-          setCoords(nextCoords);
-          setDistance(distVal);
-          setRadius(radVal);
-          setReason('');
-          setStatus('allowed');
-          setIsPaused(false);
-          hasEnteredMenuRef.current = true;
-          setHasEnteredMenu(true);
+          if (
+            !mountedRef.current ||
+            generation !== runGenerationRef.current
+          ) {
+            return;
+          }
+
+          if (result?.outcome === 'low_accuracy' && !isBackground) {
+            const elapsed = Date.now() - startedAt;
+            const remaining = timeoutMs - elapsed;
+            validatingRef.current = false;
+
+            if (remaining <= 1000) {
+              setStatus('stabilizing');
+              setIsRetrying(false);
+              return;
+            }
+
+            // Resume watching with the tightened backend threshold and remaining time
+            startAcquisition({
+              isBackground: false,
+              preserveRestartCount: true,
+              preserveReadings: true,
+              deadlineRemainingMs: remaining,
+            });
+            return;
+          }
+
+          validatingRef.current = false;
+        } catch (err) {
+          if (!mountedRef.current || generation !== runGenerationRef.current) return;
+          validatingRef.current = false;
+          if (!isBackground) {
+            const msg = err?.response?.data?.reason || err?.response?.data?.message || '';
+            setStatus('unavailable');
+            setReason(msg || 'Unable to determine your location. Please enable GPS and try again.');
+            setIsRetrying(false);
+          } else {
+            setIsRetrying(false);
+          }
+        }
+      };
+
+      stabilizationTimerRef.current = setTimeout(() => {
+        if (!mountedRef.current || generation !== runGenerationRef.current) return;
+        if (validatingRef.current) return;
+
+        stopWatch();
+        stabilizationTimerRef.current = null;
+
+        if (bestReadingsRef.current.length > 0) {
+          submitReadings(bestReadingsRef.current);
           return;
         }
 
-        // Denied by backend
-        clearCache(cacheKey);
-        setCoords(nextCoords);
-        setDistance(typeof res?.distance === 'number' ? res.distance : null);
-        setRadius(typeof res?.radius === 'number' ? res.radius : null);
-
-        const backendReason = String(res?.reason || '');
-        const isNotConfigured = backendReason.toLowerCase().includes('not configured');
-        const isLowAccuracy = Boolean(res?.lowAccuracy);
-
-        if (hasEnteredMenuRef.current && !isNotConfigured) {
-          setIsPaused(true);
-          setReason(backendReason || 'You are now outside the restaurant.');
+        if (!isBackground) {
+          setStatus('stabilizing');
+          setIsRetrying(false);
         } else {
-          setStatus(
-            isNotConfigured
-              ? 'not_configured'
-              : isLowAccuracy
-              ? 'low_accuracy'
-              : 'outside'
-          );
-          setReason(backendReason || 'Outside restaurant service area.');
-          setIsPaused(false);
+          setIsRetrying(false);
         }
-      } catch (err) {
-        if (!mountedRef.current) return;
-        const msg = err?.response?.data?.reason || err?.response?.data?.message || '';
-        if (!hasEnteredMenuRef.current) {
+      }, timeoutMs);
+
+      const onPosition = (position) => {
+        if (!mountedRef.current || generation !== runGenerationRef.current) return;
+        if (validatingRef.current) return;
+        if (!isValidReading(position)) return;
+
+        const lat = Number(position.coords.latitude);
+        const lng = Number(position.coords.longitude);
+        const acc = Number(position.coords.accuracy);
+
+        if (!isBackground) {
+          updateAccuracyIfChanged(Math.round(acc));
+        }
+
+        const threshold = acceptableAccuracyRef.current;
+        if (acc > threshold) {
+          return;
+        }
+
+        const updated = selectBestReadings(
+          [...bestReadingsRef.current, { latitude: lat, longitude: lng, accuracy: acc }],
+          threshold
+        );
+        bestReadingsRef.current = updated;
+
+        if (!isBackground) {
+          updateGoodCountIfChanged(Math.min(BEST_READINGS_TO_AVERAGE, updated.length));
+        }
+
+        if (updated.length >= BEST_READINGS_TO_AVERAGE) {
+          submitReadings(updated);
+        }
+      };
+
+      const onError = (geoErr) => {
+        if (!mountedRef.current || generation !== runGenerationRef.current) return;
+        if (validatingRef.current) return;
+
+        if (geoErr?.code === 1) {
+          stopAll();
+          clearLegacyCache(cacheKey);
+          setIsRetrying(false);
+          if (hasEnteredMenuRef.current) {
+            setIsPaused(true);
+            setReason('Please allow location access to continue.');
+          } else {
+            setStatus('denied');
+            setReason('Please allow location access to continue.');
+          }
+          return;
+        }
+
+        if (isBackground) {
+          stopAll();
+          setIsRetrying(false);
+          return;
+        }
+
+        const elapsed = Date.now() - startedAt;
+        const remaining = timeoutMs - elapsed;
+        stopWatch();
+
+        if (watchRestartCountRef.current < MAX_WATCH_RESTARTS && remaining > WATCH_RESTART_DELAY_MS + 1000) {
+          watchRestartCountRef.current += 1;
+          restartTimerRef.current = setTimeout(() => {
+            if (!mountedRef.current || generation !== runGenerationRef.current) return;
+            startAcquisition({
+              isBackground: false,
+              preserveRestartCount: true,
+              preserveReadings: true,
+              deadlineRemainingMs: remaining - WATCH_RESTART_DELAY_MS,
+            });
+          }, WATCH_RESTART_DELAY_MS);
+          return;
+        }
+
+        clearTimers();
+        if (bestReadingsRef.current.length > 0) {
+          submitReadings(bestReadingsRef.current);
+          return;
+        }
+        setStatus('stabilizing');
+        setIsRetrying(false);
+      };
+
+      try {
+        watchIdRef.current = navigator.geolocation.watchPosition(
+          onPosition,
+          onError,
+          GEO_OPTIONS
+        );
+      } catch {
+        clearTimers();
+        if (!isBackground) {
           setStatus('unavailable');
-          setReason(msg || 'Unable to determine your location. Please enable GPS and try again.');
-        } else {
-          setIsPaused(true);
-          setReason(msg || 'Unable to verify your location.');
-        }
-      } finally {
-        inFlightRef.current = false;
-        if (mountedRef.current) {
+          setReason('Unable to determine your location. Please enable GPS and try again.');
           setIsRetrying(false);
         }
       }
     },
-    [cacheKey, enabled, restaurantId, restaurantSlug]
+    [
+      cacheKey,
+      clearTimers,
+      enabled,
+      restaurantId,
+      restaurantSlug,
+      stopAll,
+      stopWatch,
+      updateAccuracyIfChanged,
+      updateGoodCountIfChanged,
+      validateCoordinates,
+    ]
   );
 
-  // Initial validation on mount / slug change — always requests geolocation immediately on page open
+  // Start stabilization immediately on mount
   useEffect(() => {
-    if (!enabled) return;
-    runValidation({ bypassCache: true, isBackground: false });
-  }, [enabled, runValidation]);
+    if (!enabled) return undefined;
+    startAcquisition({ isBackground: false });
+    return () => {
+      runGenerationRef.current += 1;
+      stopAll();
+    };
+  }, [enabled, startAcquisition, stopAll]);
 
-  // Continuous background revalidation every 30 seconds AFTER menu has loaded
+  // Continuous background revalidation every 30 seconds after entering the menu
   useEffect(() => {
     if (!enabled || !hasEnteredMenu) return undefined;
     const timer = setInterval(() => {
-      runValidation({ bypassCache: true, isBackground: true });
+      startAcquisition({ isBackground: true });
     }, REVALIDATE_INTERVAL_MS);
-    return () => clearInterval(timer);
-  }, [enabled, hasEnteredMenu, runValidation]);
+    return () => {
+      clearInterval(timer);
+      stopAll();
+    };
+  }, [enabled, hasEnteredMenu, startAcquisition, stopAll]);
 
   const retry = useCallback(() => {
-    runValidation({ bypassCache: true, isBackground: false });
-  }, [runValidation]);
+    stopAll();
+    bestReadingsRef.current = [];
+    validatingRef.current = false;
+    watchRestartCountRef.current = 0;
+    updateGoodCountIfChanged(0);
+
+    if (hasEnteredMenuRef.current) {
+      setIsRetrying(true);
+      startAcquisition({ isBackground: true, preserveRestartCount: false, preserveReadings: false });
+      return;
+    }
+
+    startAcquisition({ isBackground: false, preserveRestartCount: false, preserveReadings: false });
+  }, [startAcquisition, stopAll, updateGoodCountIfChanged]);
 
   return {
     status,
     distance,
     radius,
     accuracy,
+    acceptableAccuracy,
+    goodReadingsCount,
+    requiredReadings: BEST_READINGS_TO_AVERAGE,
     reason,
     coords,
     isPaused,
