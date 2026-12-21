@@ -112,7 +112,6 @@ const CustomerMenuContent = () => {
     restaurantSlug,
     enabled: Boolean(restaurantSlug),
   });
-  const isOrderingDisabled = isPlacingOrder || geofence.isPaused;
 
   // Silently monitor active unpaid QR order location for restaurant staff only
   useOrderExitMonitor(activeOrder);
@@ -126,6 +125,7 @@ const CustomerMenuContent = () => {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [placedOrder, setPlacedOrder] = useState(null);
   const [isPlacingOrder, setIsPlacingOrder] = useState(false);
+  const isOrderingDisabled = isPlacingOrder || geofence.isPaused;
 
   // Customer Table Service states
   const [isCallWaiterOpen, setIsCallWaiterOpen] = useState(false);
