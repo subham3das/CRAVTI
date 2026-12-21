@@ -56,6 +56,17 @@ export const GeofenceGate = ({
       subtitle = 'Restaurant location has not been configured.';
       helper = 'Please contact the restaurant.';
       break;
+    case 'low_accuracy':
+      title = 'Low GPS Accuracy';
+      subtitle =
+        typeof accuracy === 'number'
+          ? `GPS accuracy is too low (±${accuracy} m).`
+          : 'GPS accuracy is too low to verify your position.';
+      helper = 'Please move near a window or open area, enable precise location, and retry.';
+      showStats = true;
+      showGoBack = true;
+      retryLabel = 'Retry Location';
+      break;
     case 'outside':
       title = 'Outside Restaurant Area';
       subtitle = 'Ordering is available only when you are inside the restaurant.';

@@ -30,7 +30,7 @@ export const validateMenuGeofence = asyncHandler(async (req, res) => {
       _id: restaurantId,
       isDeleted: { $ne: true },
     })
-      .select('_id slug geofence')
+      .select('_id restaurantName slug geofence')
       .lean();
   } else if (restaurantSlug && typeof restaurantSlug === 'string') {
     const cleanSlug = restaurantSlug.trim().toLowerCase();
@@ -42,7 +42,7 @@ export const validateMenuGeofence = asyncHandler(async (req, res) => {
       ],
       isDeleted: { $ne: true },
     })
-      .select('_id slug geofence')
+      .select('_id restaurantName slug geofence')
       .lean();
   }
 
@@ -60,6 +60,39 @@ export const validateMenuGeofence = asyncHandler(async (req, res) => {
     if (typeof result.distance === 'number') payload.distance = result.distance;
     if (typeof result.radius === 'number') payload.radius = result.radius;
     return res.status(HTTP_STATUS.OK).json(payload);
+  }
+
+  const accNum =
+    accuracy !== undefined && accuracy !== null && accuracy !== ''
+      ? Number(accuracy)
+      : null;
+
+  // Report poor GPS accuracy (> 50 m) instead of falsely labeling customer outside
+  if (
+    result.code === 'OUTSIDE_GEOFENCE' &&
+    accNum !== null &&
+    Number.isFinite(accNum) &&
+    accNum > 50
+  ) {
+    const roundedAcc = Math.round(accNum);
+    console.warn(
+      '[GeofenceDebug] Low GPS accuracy reported instead of outside rejection:',
+      JSON.stringify({
+        restaurantId: String(restaurant._id),
+        restaurantName: restaurant.restaurantName || null,
+        gpsAccuracy: roundedAcc,
+        calculatedHaversineDistance: result.distance,
+        configuredRadius: result.radius,
+      })
+    );
+    return res.status(HTTP_STATUS.OK).json({
+      allowed: false,
+      lowAccuracy: true,
+      accuracy: roundedAcc,
+      distance: result.distance,
+      radius: result.radius,
+      reason: `GPS accuracy is too low (±${roundedAcc} m). Please move near a window or open area and retry.`,
+    });
   }
 
   const payload = {

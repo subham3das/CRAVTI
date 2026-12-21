@@ -28,10 +28,25 @@ export const isValidCoordinate = (lat, lng) => {
  * Calculates the distance in meters between two geographic coordinates using the Haversine formula.
  */
 export const calculateDistance = (lat1, lng1, lat2, lng2) => {
-  const phi1 = toRadians(Number(lat1));
-  const phi2 = toRadians(Number(lat2));
-  const deltaPhi = toRadians(Number(lat2) - Number(lat1));
-  const deltaLambda = toRadians(Number(lng2) - Number(lng1));
+  const lat1Num = Number(lat1);
+  const lng1Num = Number(lng1);
+  const lat2Num = Number(lat2);
+  const lng2Num = Number(lng2);
+
+  console.log(
+    '[GeofenceDebug] calculateDistance received:',
+    JSON.stringify({
+      lat1: lat1Num,
+      lng1: lng1Num,
+      lat2: lat2Num,
+      lng2: lng2Num,
+    })
+  );
+
+  const phi1 = toRadians(lat1Num);
+  const phi2 = toRadians(lat2Num);
+  const deltaPhi = toRadians(lat2Num - lat1Num);
+  const deltaLambda = toRadians(lng2Num - lng1Num);
 
   const sinHalfPhi = Math.sin(deltaPhi / 2);
   const sinHalfLambda = Math.sin(deltaLambda / 2);
@@ -97,20 +112,42 @@ export const validateRestaurantGeofence = (
       ? geofence.radius
       : 100;
 
+  const restaurantLat = Number(geofence.latitude);
+  const restaurantLng = Number(geofence.longitude);
+  const custLat = Number(customerLat);
+  const custLng = Number(customerLng);
+
+  console.log(
+    '[GeofenceDebug] Calling calculateDistance with:',
+    JSON.stringify({
+      restaurantId: restaurant?._id ? String(restaurant._id) : null,
+      restaurantName: restaurant?.restaurantName || null,
+      lat1: restaurantLat,
+      lng1: restaurantLng,
+      lat2: custLat,
+      lng2: custLng,
+    })
+  );
+
   const rawDistance = calculateDistance(
-    geofence.latitude,
-    geofence.longitude,
-    customerLat,
-    customerLng
+    restaurantLat,
+    restaurantLng,
+    custLat,
+    custLng
   );
   const roundedDistance = Math.round(rawDistance);
   const allowed = isInsideRadius(rawDistance, radius, GPS_TOLERANCE_METERS);
 
-  // TEMPORARY DEBUG LOG — remove after diagnosing geofence inaccuracy
+  const reason = allowed
+    ? null
+    : 'Outside restaurant service area.';
+
+  // TEMPORARY DEBUG LOG — all 10 fields from the SAME validation request
   console.log(
     '[GeofenceDebug]',
     JSON.stringify({
       restaurantId: restaurant?._id ? String(restaurant._id) : null,
+      restaurantName: restaurant?.restaurantName || null,
       restaurantLatitude: Number(geofence.latitude),
       restaurantLongitude: Number(geofence.longitude),
       customerLatitude: Number(customerLat),
@@ -121,6 +158,7 @@ export const validateRestaurantGeofence = (
       configuredRadius: radius,
       gpsTolerance: GPS_TOLERANCE_METERS,
       decision: allowed ? 'ALLOWED' : 'REJECTED',
+      rejectionReason: reason,
     })
   );
 

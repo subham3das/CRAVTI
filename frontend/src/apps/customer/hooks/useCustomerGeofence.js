@@ -269,12 +269,19 @@ export const useCustomerGeofence = ({ restaurantSlug, restaurantId = null, enabl
 
         const backendReason = String(res?.reason || '');
         const isNotConfigured = backendReason.toLowerCase().includes('not configured');
+        const isLowAccuracy = Boolean(res?.lowAccuracy);
 
         if (hasEnteredMenuRef.current && !isNotConfigured) {
           setIsPaused(true);
           setReason(backendReason || 'You are now outside the restaurant.');
         } else {
-          setStatus(isNotConfigured ? 'not_configured' : 'outside');
+          setStatus(
+            isNotConfigured
+              ? 'not_configured'
+              : isLowAccuracy
+              ? 'low_accuracy'
+              : 'outside'
+          );
           setReason(backendReason || 'Outside restaurant service area.');
           setIsPaused(false);
         }
