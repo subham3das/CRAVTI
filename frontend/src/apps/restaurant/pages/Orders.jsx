@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams, useLocation } from 'react-router-dom';
-import { io } from 'socket.io-client';
+import { getSharedSocket, joinRestaurantRoom } from '../../../shared/services/socketClient.js';
 import { AnimatePresence } from 'framer-motion';
 import { PageHeader } from '../components/PageHeader';
 import { SearchBar } from '../components/SearchBar';
@@ -325,25 +325,39 @@ export const Orders = () => {
     }
   }, [searchParams, liveOrders]);
 
-  // Real-time Socket.IO Subscriptions (Zero polling!)
+  // Keep latest tab & loaders in refs so the Socket.IO subscription never tears down on tab/search switches
+  const activeMainTabRef = useRef(activeMainTab);
+  const loadManualOrdersRef = useRef(loadManualOrders);
+  const loadHistoricalOrdersRef = useRef(loadHistoricalOrders);
   useEffect(() => {
-    if (!restaurant?._id) return;
+    activeMainTabRef.current = activeMainTab;
+  }, [activeMainTab]);
+  useEffect(() => {
+    loadManualOrdersRef.current = loadManualOrders;
+  }, [loadManualOrders]);
+  useEffect(() => {
+    loadHistoricalOrdersRef.current = loadHistoricalOrders;
+  }, [loadHistoricalOrders]);
 
-    const socketUrl = env.SOCKET_URL;
+  // Real-time Socket.IO Subscriptions (Zero polling, single shared socket)
+  useEffect(() => {
+    if (!restaurant?._id) return undefined;
 
-    const socket = io(socketUrl, {
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionAttempts: 10,
-      reconnectionDelay: 1000,
-    });
+    const socket = getSharedSocket();
+    const leaveRoom = joinRestaurantRoom(restaurant._id);
 
-    socket.on('connect', () => {
-      socket.emit('join-restaurant', restaurant._id);
-    });
+    const normalizeOrder = (payload) => {
+      if (!payload) return null;
+      const ord = payload.order || (payload.data && typeof payload.data === 'object' ? payload.data : payload);
+      if (!ord || typeof ord !== 'object') return null;
+      const id = String(ord._id || ord.orderId || ord.id || '');
+      if (!id) return null;
+      return { ...ord, _id: ord._id || id };
+    };
 
     // New Incoming Order handler
-    const handleNewOrder = (order) => {
+    const handleNewOrder = (payload) => {
+      const order = normalizeOrder(payload);
       if (!order) return;
 
       // Highlight new card for 8 seconds
@@ -358,9 +372,9 @@ export const Orders = () => {
 
       // Add to live orders list in memory
       setLiveOrders((prev) => {
-        const exists = prev.some((o) => o._id === order._id);
+        const exists = prev.some((o) => String(o._id) === String(order._id));
         if (exists) {
-          return prev.map((o) => (o._id === order._id ? { ...o, ...order } : o));
+          return prev.map((o) => (String(o._id) === String(order._id) ? { ...o, ...order } : o));
         }
         return [order, ...prev];
       });
@@ -378,15 +392,17 @@ export const Orders = () => {
     socket.on('order.created', handleNewOrder);
 
     // Order Updated
-    const handleOrderUpdate = (updatedOrder) => {
+    const handleOrderUpdate = (payload) => {
+      const updatedOrder = normalizeOrder(payload);
       if (!updatedOrder) return;
 
+      const isDone = ['completed', 'cancelled'].includes(updatedOrder.status);
       setLiveOrders((prev) => {
         // If completed or cancelled, remove from live active list
-        if (['completed', 'cancelled'].includes(updatedOrder.status) || updatedOrder.isDeleted) {
-          return prev.filter((o) => o._id !== updatedOrder._id);
+        if (isDone || updatedOrder.isDeleted) {
+          return prev.filter((o) => String(o._id) !== String(updatedOrder._id));
         }
-        const index = prev.findIndex((o) => o._id === updatedOrder._id);
+        const index = prev.findIndex((o) => String(o._id) === String(updatedOrder._id));
         if (index > -1) {
           const next = [...prev];
           next[index] = { ...next[index], ...updatedOrder };
@@ -396,13 +412,60 @@ export const Orders = () => {
       });
 
       setSelectedOrder((prev) =>
-        prev && prev._id === updatedOrder._id ? { ...prev, ...updatedOrder } : prev
+        prev && String(prev._id) === String(updatedOrder._id) ? { ...prev, ...updatedOrder } : prev
+      );
+
+      if (
+        isDone &&
+        (activeMainTabRef.current === 'completed' || activeMainTabRef.current === 'cancelled')
+      ) {
+        loadHistoricalOrdersRef.current?.();
+      }
+    };
+
+    // Smart Exit Alert direct handler (keeps badges & distances live instantly)
+    const handleExitAlert = (alert) => {
+      if (!alert?.orderId) return;
+      const targetId = String(alert.orderId);
+      setLiveOrders((prev) =>
+        prev.map((o) =>
+          String(o._id) === targetId
+            ? {
+                ...o,
+                exitAlertActive: true,
+                exitAlertTriggered: true,
+                exitStatus: 'outside',
+                lastDistance: typeof alert.distance === 'number' ? alert.distance : o.lastDistance,
+                lastSeenAt: alert.lastSeenAt || o.lastSeenAt,
+                exitAlertTime: alert.alertTime || o.exitAlertTime,
+                lastKnownLatitude:
+                  typeof alert.latitude === 'number' ? alert.latitude : o.lastKnownLatitude,
+                lastKnownLongitude:
+                  typeof alert.longitude === 'number' ? alert.longitude : o.lastKnownLongitude,
+              }
+            : o
+        )
+      );
+      setSelectedOrder((prev) =>
+        prev && String(prev._id) === targetId
+          ? {
+              ...prev,
+              exitAlertActive: true,
+              exitAlertTriggered: true,
+              exitStatus: 'outside',
+              lastDistance: typeof alert.distance === 'number' ? alert.distance : prev.lastDistance,
+              lastSeenAt: alert.lastSeenAt || prev.lastSeenAt,
+              exitAlertTime: alert.alertTime || prev.exitAlertTime,
+            }
+          : prev
       );
     };
 
     socket.on('order-updated', handleOrderUpdate);
+    socket.on('order.updated', handleOrderUpdate);
     socket.on('status-updated', handleOrderUpdate);
     socket.on('payment-updated', handleOrderUpdate);
+    socket.on('customer_exit_alert', handleExitAlert);
 
     // Table Service Requests (Waiter Call / Water Request)
     const handleServiceUpdate = (payload) => {
@@ -410,15 +473,16 @@ export const Orders = () => {
       if (payload.order) {
         handleOrderUpdate(payload.order);
       } else if (payload.orderId && payload.serviceRequests) {
+        const targetId = String(payload.orderId);
         setLiveOrders((prev) =>
           prev.map((o) =>
-            o._id === payload.orderId
+            String(o._id) === targetId
               ? { ...o, serviceRequests: payload.serviceRequests }
               : o
           )
         );
         setSelectedOrder((prev) =>
-          prev && prev._id === payload.orderId
+          prev && String(prev._id) === targetId
             ? { ...prev, serviceRequests: payload.serviceRequests }
             : prev
         );
@@ -439,8 +503,8 @@ export const Orders = () => {
 
     // Manual Order real-time events
     const handleManualOrderUpdate = () => {
-      if (activeMainTab === 'manual') {
-        loadManualOrders();
+      if (activeMainTabRef.current === 'manual') {
+        loadManualOrdersRef.current?.();
       }
     };
     socket.on('manual-order-created', handleManualOrderUpdate);
@@ -449,13 +513,23 @@ export const Orders = () => {
     return () => {
       window.removeEventListener('craviti:new-order-received', handleCustomEvent);
       window.removeEventListener('craviti:service-requested', handleServiceCustomEvent);
+      socket.off('new-order', handleNewOrder);
+      socket.off('new_order', handleNewOrder);
+      socket.off('order.created', handleNewOrder);
+      socket.off('order-updated', handleOrderUpdate);
+      socket.off('order.updated', handleOrderUpdate);
+      socket.off('status-updated', handleOrderUpdate);
+      socket.off('payment-updated', handleOrderUpdate);
+      socket.off('customer_exit_alert', handleExitAlert);
       socket.off('waiter.requested', handleServiceUpdate);
       socket.off('water.requested', handleServiceUpdate);
       socket.off('waiter.handled', handleServiceUpdate);
       socket.off('water.served', handleServiceUpdate);
-      socket.disconnect();
+      socket.off('manual-order-created', handleManualOrderUpdate);
+      socket.off('manual-order-updated', handleManualOrderUpdate);
+      leaveRoom();
     };
-  }, [restaurant?._id, soundEnabled, activeMainTab, loadManualOrders]);
+  }, [restaurant?._id]);
 
   // Order Action: Change Status (SQLite when offline or offline-created manual order)
   const handleStatusChange = async (orderId, newStatus, note = '') => {

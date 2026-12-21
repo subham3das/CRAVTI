@@ -103,6 +103,7 @@ export const useCustomerGeofence = ({ restaurantSlug, restaurantId = null, enabl
   const [status, setStatus] = useState('checking'); // 'checking' | 'allowed' | 'outside' | 'not_configured' | 'denied' | 'unavailable' | 'unsupported'
   const [distance, setDistance] = useState(null);
   const [radius, setRadius] = useState(null);
+  const [accuracy, setAccuracy] = useState(null);
   const [reason, setReason] = useState('');
   const [coords, setCoords] = useState(null);
   const [isPaused, setIsPaused] = useState(false);
@@ -207,18 +208,34 @@ export const useCustomerGeofence = ({ restaurantSlug, restaurantId = null, enabl
 
         const lat = Number(position?.coords?.latitude);
         const lng = Number(position?.coords?.longitude);
+        const gpsAccuracy =
+          typeof position?.coords?.accuracy === 'number' &&
+          Number.isFinite(position.coords.accuracy)
+            ? Math.round(position.coords.accuracy)
+            : null;
         const nextCoords = { latitude: lat, longitude: lng };
+        setAccuracy(gpsAccuracy);
 
         const payload = {
           ...(restaurantId ? { restaurantId } : {}),
           ...(restaurantSlug ? { restaurantSlug } : {}),
           latitude: lat,
           longitude: lng,
+          ...(gpsAccuracy !== null ? { accuracy: gpsAccuracy } : {}),
         };
 
         console.log('[Geofence] Geofence validation started', payload);
         const res = await validateGeofenceApi(payload);
-        console.log('[Geofence] Geofence validation result', res);
+        console.log('[Geofence] Geofence validation result', {
+          customerLatitude: lat,
+          customerLongitude: lng,
+          gpsAccuracy,
+          calculatedHaversineDistance: res?.distance ?? null,
+          configuredRadius: res?.radius ?? null,
+          gpsTolerance: 10,
+          decision: res?.allowed === true ? 'ALLOWED' : 'REJECTED',
+          reason: res?.reason || null,
+        });
         if (!mountedRef.current) return;
 
         if (res?.allowed === true) {
@@ -304,6 +321,7 @@ export const useCustomerGeofence = ({ restaurantSlug, restaurantId = null, enabl
     status,
     distance,
     radius,
+    accuracy,
     reason,
     coords,
     isPaused,

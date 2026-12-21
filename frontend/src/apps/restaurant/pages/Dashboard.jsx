@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { io } from 'socket.io-client';
+import { getSharedSocket, joinRestaurantRoom } from '../../../shared/services/socketClient.js';
 import { useNavigate } from 'react-router-dom';
 import { Card } from '../components/Card';
 import { PageHeader } from '../components/PageHeader';
@@ -128,16 +128,8 @@ export const Dashboard = () => {
     const restaurantId = restaurant?._id || dashboardData?.restaurant?._id;
     if (!restaurantId) return;
 
-    const backendUrl = env.SOCKET_URL;
-
-    const socket = io(backendUrl, {
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionAttempts: 10,
-      reconnectionDelay: 1000,
-    });
-
-    socket.emit('join-restaurant', restaurantId);
+    const socket = getSharedSocket();
+    const leaveRoom = joinRestaurantRoom(restaurantId);
 
     const onOrderOrSyncUpdate = () => {
       loadDashboard(true);
@@ -145,8 +137,12 @@ export const Dashboard = () => {
 
     socket.on('new-order', onOrderOrSyncUpdate);
     socket.on('order.created', onOrderOrSyncUpdate);
+    socket.on('manual-order-created', onOrderOrSyncUpdate);
+    socket.on('manual-order-updated', onOrderOrSyncUpdate);
     socket.on('status-updated', onOrderOrSyncUpdate);
     socket.on('order.updated', onOrderOrSyncUpdate);
+    socket.on('order-updated', onOrderOrSyncUpdate);
+    socket.on('order.paid', onOrderOrSyncUpdate);
     socket.on('payment-updated', onOrderOrSyncUpdate);
     socket.on('restaurant.updated', onOrderOrSyncUpdate);
     socket.on('customer_exit_alert', onOrderOrSyncUpdate);
@@ -157,7 +153,18 @@ export const Dashboard = () => {
     return () => {
       window.removeEventListener('craviti:new-order-received', onOrderOrSyncUpdate);
       window.removeEventListener('craviti:customer-exit-alert', onOrderOrSyncUpdate);
-      socket.disconnect();
+      socket.off('new-order', onOrderOrSyncUpdate);
+      socket.off('order.created', onOrderOrSyncUpdate);
+      socket.off('manual-order-created', onOrderOrSyncUpdate);
+      socket.off('manual-order-updated', onOrderOrSyncUpdate);
+      socket.off('status-updated', onOrderOrSyncUpdate);
+      socket.off('order.updated', onOrderOrSyncUpdate);
+      socket.off('order-updated', onOrderOrSyncUpdate);
+      socket.off('order.paid', onOrderOrSyncUpdate);
+      socket.off('payment-updated', onOrderOrSyncUpdate);
+      socket.off('restaurant.updated', onOrderOrSyncUpdate);
+      socket.off('customer_exit_alert', onOrderOrSyncUpdate);
+      leaveRoom();
     };
   }, [restaurant?._id, dashboardData?.restaurant?._id, loadDashboard]);
 

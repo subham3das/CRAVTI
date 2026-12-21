@@ -1,33 +1,29 @@
 import { useState, useEffect } from 'react';
-import { io } from 'socket.io-client';
 import { FiAlertTriangle, FiX } from 'react-icons/fi';
-import env from '../../../config/env.js';
+import { getSharedSocket } from '../../../shared/services/socketClient.js';
 
 export const GlobalSyncWatcher = () => {
   const [maintenanceMessage, setMaintenanceMessage] = useState(null);
 
   useEffect(() => {
-    const backendUrl = env.SOCKET_URL;
+    const socket = getSharedSocket();
 
-    const socket = io(backendUrl, {
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionAttempts: 10,
-      reconnectionDelay: 1000,
-    });
-
-    socket.on('maintenance.enabled', (data) => {
+    const onMaintenanceEnabled = (data) => {
       setMaintenanceMessage(
         data?.message || 'Platform Maintenance Active: Systems are undergoing scheduled updates.'
       );
-    });
+    };
 
-    socket.on('maintenance.disabled', () => {
+    const onMaintenanceDisabled = () => {
       setMaintenanceMessage(null);
-    });
+    };
+
+    socket.on('maintenance.enabled', onMaintenanceEnabled);
+    socket.on('maintenance.disabled', onMaintenanceDisabled);
 
     return () => {
-      socket.disconnect();
+      socket.off('maintenance.enabled', onMaintenanceEnabled);
+      socket.off('maintenance.disabled', onMaintenanceDisabled);
     };
   }, []);
 

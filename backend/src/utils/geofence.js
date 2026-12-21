@@ -61,7 +61,12 @@ export const isInsideRadius = (distance, radius, tolerance = GPS_TOLERANCE_METER
  * Evaluates a customer's coordinates against a restaurant's configured geofence.
  * Never trusts client-side validation.
  */
-export const validateRestaurantGeofence = (restaurant, customerLat, customerLng) => {
+export const validateRestaurantGeofence = (
+  restaurant,
+  customerLat,
+  customerLng,
+  gpsAccuracy = null
+) => {
   const geofence = restaurant?.geofence || {};
 
   // Explicitly disabled geofencing allows all orders
@@ -100,6 +105,24 @@ export const validateRestaurantGeofence = (restaurant, customerLat, customerLng)
   );
   const roundedDistance = Math.round(rawDistance);
   const allowed = isInsideRadius(rawDistance, radius, GPS_TOLERANCE_METERS);
+
+  // TEMPORARY DEBUG LOG — remove after diagnosing geofence inaccuracy
+  console.log(
+    '[GeofenceDebug]',
+    JSON.stringify({
+      restaurantId: restaurant?._id ? String(restaurant._id) : null,
+      restaurantLatitude: Number(geofence.latitude),
+      restaurantLongitude: Number(geofence.longitude),
+      customerLatitude: Number(customerLat),
+      customerLongitude: Number(customerLng),
+      gpsAccuracy: gpsAccuracy !== null && gpsAccuracy !== undefined ? Number(gpsAccuracy) : null,
+      calculatedHaversineDistance: roundedDistance,
+      rawHaversineDistance: Number(rawDistance.toFixed(2)),
+      configuredRadius: radius,
+      gpsTolerance: GPS_TOLERANCE_METERS,
+      decision: allowed ? 'ALLOWED' : 'REJECTED',
+    })
+  );
 
   if (allowed) {
     return {

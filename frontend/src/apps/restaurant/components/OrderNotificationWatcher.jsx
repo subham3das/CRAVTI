@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { io } from 'socket.io-client';
 import toast from 'react-hot-toast';
 import { FiAlertTriangle, FiX } from 'react-icons/fi';
 import { useAuth } from '../context/AuthContext';
@@ -11,7 +10,7 @@ import {
   requestDesktopNotificationPermission,
   unlockAudio,
 } from '../utils/soundNotification';
-import env from '../../../config/env.js';
+import { getSharedSocket, joinRestaurantRoom } from '../../../shared/services/socketClient.js';
 import { restaurantPath } from '../../../shared/utils/appPaths';
 
 /**
@@ -43,26 +42,9 @@ export const OrderNotificationWatcher = () => {
     const restaurantId = restaurant?._id;
     if (!restaurantId) return;
 
-    const socketUrl = env.SOCKET_URL;
-
-    // Initialize dedicated persistent socket for restaurant notifications
-    const socket = io(socketUrl, {
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionAttempts: 15,
-      reconnectionDelay: 1000,
-    });
-
+    const socket = getSharedSocket();
     socketRef.current = socket;
-
-    // Join restaurant rooms on initial connection and upon reconnection
-    const joinRooms = () => {
-      socket.emit('join-restaurant', restaurantId);
-    };
-
-    socket.on('connect', joinRooms);
-    socket.on('reconnect', joinRooms);
-    joinRooms(); // Emit immediately if socket connects synchronously
+    const leaveRoom = joinRestaurantRoom(restaurantId);
 
     // Unified order event handler
     const handleIncomingOrder = (payload) => {
@@ -267,8 +249,6 @@ export const OrderNotificationWatcher = () => {
     socket.on('status-updated', handleOrderSettledCheck);
 
     return () => {
-      socket.off('connect', joinRooms);
-      socket.off('reconnect', joinRooms);
       socket.off('new-order', handleIncomingOrder);
       socket.off('order.created', handleIncomingOrder);
       socket.off('manual-order-created', handleIncomingOrder);
@@ -278,7 +258,7 @@ export const OrderNotificationWatcher = () => {
       socket.off('order-updated', handleOrderSettledCheck);
       socket.off('payment-updated', handleOrderSettledCheck);
       socket.off('status-updated', handleOrderSettledCheck);
-      socket.disconnect();
+      leaveRoom();
       socketRef.current = null;
     };
   }, [restaurant?._id, settings?.notificationSound]);

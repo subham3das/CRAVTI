@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { io } from 'socket.io-client';
+import { getSharedSocket, joinOrderRoom } from '../../../shared/services/socketClient.js';
 import {
   FiCheckCircle,
   FiClock,
@@ -208,58 +208,70 @@ export const CustomerOrderTrack = () => {
     };
   }, [orderId]);
 
-  // 2. Real-time Socket.IO live updates (Zero polling!)
+  // 2. Real-time Socket.IO live updates (single shared socket, auto-rejoins on reconnect)
   useEffect(() => {
-    if (!orderId) return;
+    if (!orderId) return undefined;
 
-    const socketUrl = env.SOCKET_URL;
+    const socket = getSharedSocket();
+    const leaveOrderRoom = joinOrderRoom(orderId);
 
-    const socket = io(socketUrl, {
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionAttempts: 10,
-      reconnectionDelay: 1000,
-    });
+    const handleUpdate = (payload) => {
+      const updatedOrder =
+        payload?.order || (payload?.data && typeof payload.data === 'object' ? payload.data : payload);
+      if (!updatedOrder || typeof updatedOrder !== 'object') return;
+      const incomingId = String(updatedOrder._id || updatedOrder.orderId || updatedOrder.id || '');
+      if (incomingId && incomingId !== String(orderId)) return;
 
-    socket.on('connect', () => {
-      socket.emit('join-order', orderId);
-    });
-
-    const handleUpdate = (updatedOrder) => {
-      if (updatedOrder) {
-        setOrder((prev) => {
-          if (!prev) return updatedOrder;
-          const preservedRestaurant = typeof prev.restaurantId === 'object' && prev.restaurantId?.slug
+      setOrder((prev) => {
+        if (!prev) return updatedOrder;
+        const preservedRestaurant =
+          typeof prev.restaurantId === 'object' && prev.restaurantId?.slug
             ? prev.restaurantId
             : updatedOrder.restaurantId;
-          return {
-            ...prev,
-            ...updatedOrder,
-            restaurantId: typeof updatedOrder.restaurantId === 'object' && updatedOrder.restaurantId?.slug
+        return {
+          ...prev,
+          ...updatedOrder,
+          restaurantId:
+            typeof updatedOrder.restaurantId === 'object' && updatedOrder.restaurantId?.slug
               ? updatedOrder.restaurantId
               : preservedRestaurant,
-          };
-        });
+        };
+      });
+    };
+
+    const handleWaiterHandled = (data) => {
+      if (data?.order) handleUpdate(data.order);
+    };
+
+    const handleWaterServed = (data) => {
+      if (data?.order) handleUpdate(data.order);
+    };
+
+    const handleStatusOnly = (data) => {
+      if (data?.status) {
+        setOrder((prev) => (prev ? { ...prev, status: data.status } : prev));
       }
     };
 
     socket.on('order-updated', handleUpdate);
+    socket.on('order.updated', handleUpdate);
     socket.on('status-updated', handleUpdate);
     socket.on('payment-updated', handleUpdate);
-    socket.on('waiter.handled', (data) => {
-      if (data?.order) setOrder((prev) => ({ ...prev, ...data.order }));
-    });
-    socket.on('water.served', (data) => {
-      if (data?.order) setOrder((prev) => ({ ...prev, ...data.order }));
-    });
-    socket.on('order:status_updated', (data) => {
-      if (data?.status) {
-        setOrder((prev) => (prev ? { ...prev, status: data.status } : prev));
-      }
-    });
+    socket.on('order.paid', handleUpdate);
+    socket.on('waiter.handled', handleWaiterHandled);
+    socket.on('water.served', handleWaterServed);
+    socket.on('order:status_updated', handleStatusOnly);
 
     return () => {
-      socket.disconnect();
+      socket.off('order-updated', handleUpdate);
+      socket.off('order.updated', handleUpdate);
+      socket.off('status-updated', handleUpdate);
+      socket.off('payment-updated', handleUpdate);
+      socket.off('order.paid', handleUpdate);
+      socket.off('waiter.handled', handleWaiterHandled);
+      socket.off('water.served', handleWaterServed);
+      socket.off('order:status_updated', handleStatusOnly);
+      leaveOrderRoom();
     };
   }, [orderId]);
 

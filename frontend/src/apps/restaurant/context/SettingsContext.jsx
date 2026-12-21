@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
-import { io } from 'socket.io-client';
+import { getSharedSocket, joinRestaurantRoom } from '../../../shared/services/socketClient.js';
 import { fetchSettingsApi, updateSettingsApi } from '../services/settingsService';
 import { useAuth } from './AuthContext';
 import { isDesktopApp, networkMonitor, getOfflineBootstrapState } from '../../../offline';
@@ -55,25 +55,23 @@ export const SettingsProvider = ({ children }) => {
   useEffect(() => {
     if (!restaurant?._id) return;
 
-    const backendUrl = env.SOCKET_URL;
+    const socket = getSharedSocket();
+    const leaveRoom = joinRestaurantRoom(restaurant._id);
 
-    const socket = io(backendUrl, {
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionAttempts: 10,
-      reconnectionDelay: 1000,
-    });
-
-    socket.emit('join-restaurant', restaurant._id);
-
-    socket.on('settings-updated', (updated) => {
-      if (updated) {
+    const onSettingsUpdated = (payload) => {
+      const updated = payload?.data?.settings || payload?.settings || payload?.data || payload;
+      if (updated && typeof updated === 'object') {
         setSettings((prev) => (prev ? { ...prev, ...updated } : updated));
       }
-    });
+    };
+
+    socket.on('restaurant.settings.updated', onSettingsUpdated);
+    socket.on('settings-updated', onSettingsUpdated);
 
     return () => {
-      socket.disconnect();
+      socket.off('restaurant.settings.updated', onSettingsUpdated);
+      socket.off('settings-updated', onSettingsUpdated);
+      leaveRoom();
     };
   }, [restaurant?._id]);
 

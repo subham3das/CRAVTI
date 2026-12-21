@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { io } from 'socket.io-client';
+import { getSharedSocket, joinRestaurantRoom } from '../../../shared/services/socketClient.js';
 import {
   FiMenu,
   FiBell,
@@ -102,19 +102,10 @@ export const Navbar = ({ onOpenSidebar }) => {
     const restaurantId = restaurant?._id;
     if (!restaurantId) return;
 
-    const backendUrl = env.SOCKET_URL;
+    const socket = getSharedSocket();
+    const leaveRoom = joinRestaurantRoom(restaurantId);
 
-    const socket = io(backendUrl, {
-      transports: ['websocket', 'polling'],
-      reconnection: true,
-      reconnectionAttempts: 10,
-      reconnectionDelay: 1000,
-    });
-
-    socket.emit('join-restaurant', restaurantId);
-
-    // Real-time notification receiver
-    socket.on('notification.created', (payload) => {
+    const onNotificationCreated = (payload) => {
       if (payload?.notification) {
         setNotifications((prev) => [payload.notification, ...prev]);
         setUnreadCount((c) => c + 1);
@@ -130,33 +121,43 @@ export const Navbar = ({ onOpenSidebar }) => {
           });
         }
       }
-    });
+    };
 
-    // Real-time synchronization events
-    socket.on('restaurant.approved', () => {
+    const onApproved = () => {
       toast.success('Your restaurant account has been officially verified & approved!');
-    });
+    };
 
-    socket.on('restaurant.rejected', (data) => {
+    const onRejected = (data) => {
       toast.error(`Verification rejected: ${data?.reason || 'Compliance criteria not met'}`);
-    });
+    };
 
-    socket.on('announcement.created', (data) => {
+    const onAnnouncement = (data) => {
       toast(data?.announcement?.title || 'Platform Announcement', {
         icon: '📢',
         duration: 5000,
       });
-    });
+    };
 
-    socket.on('maintenance.enabled', () => {
+    const onMaintenance = () => {
       toast('Platform maintenance mode is currently active.', {
         icon: '⚠️',
         duration: 6000,
       });
-    });
+    };
+
+    socket.on('notification.created', onNotificationCreated);
+    socket.on('restaurant.approved', onApproved);
+    socket.on('restaurant.rejected', onRejected);
+    socket.on('announcement.created', onAnnouncement);
+    socket.on('maintenance.enabled', onMaintenance);
 
     return () => {
-      socket.disconnect();
+      socket.off('notification.created', onNotificationCreated);
+      socket.off('restaurant.approved', onApproved);
+      socket.off('restaurant.rejected', onRejected);
+      socket.off('announcement.created', onAnnouncement);
+      socket.off('maintenance.enabled', onMaintenance);
+      leaveRoom();
     };
   }, [restaurant?._id, settings?.notificationSound]);
 

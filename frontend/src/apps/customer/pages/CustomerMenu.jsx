@@ -1,7 +1,11 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { io } from 'socket.io-client';
+import {
+  getSharedSocket,
+  joinRestaurantRoom,
+  joinTableRoom,
+} from '../../../shared/services/socketClient.js';
 import env from '../../../config/env';
 import {
   FiSearch,
@@ -337,21 +341,13 @@ const CustomerMenuContent = () => {
     }
   }, [loadMenu, restaurantSlug, activeTable, geofence.status]);
 
-  // 3. Real-Time Socket.IO Synchronization with Restaurant Panel
+  // 3. Real-Time Socket.IO Synchronization with Restaurant Panel (shared socket)
   useEffect(() => {
-    if (!restaurant?._id) return;
-    const socketUrl =
-      env.SOCKET_URL || (typeof window !== 'undefined' ? window.location.origin : '');
-    const socket = io(socketUrl, {
-      transports: ['websocket', 'polling'],
-      reconnectionAttempts: 5,
-    });
-
-    socket.on('connect', () => {
-      socket.emit('join-restaurant', restaurant._id);
-      if (restaurantSlug) socket.emit('join-restaurant', restaurantSlug);
-      if (table?._id) socket.emit('join-table', table._id);
-    });
+    if (!restaurant?._id) return undefined;
+    const socket = getSharedSocket();
+    const leaveRest = joinRestaurantRoom(restaurant._id);
+    const leaveSlug = restaurantSlug ? joinRestaurantRoom(restaurantSlug) : () => {};
+    const leaveTable = table?._id ? joinTableRoom(table._id) : () => {};
 
     const handleMenuSync = () => {
       loadMenu(true);
@@ -371,7 +367,9 @@ const CustomerMenuContent = () => {
       socket.off('category-updated', handleMenuSync);
       socket.off('restaurant.updated', handleMenuSync);
       socket.off('restaurant.settings.updated', handleMenuSync);
-      socket.disconnect();
+      leaveRest();
+      leaveSlug();
+      leaveTable();
     };
   }, [restaurant?._id, restaurantSlug, table?._id, loadMenu]);
 
@@ -607,6 +605,8 @@ const CustomerMenuContent = () => {
         status={geofence.status}
         distance={geofence.distance}
         radius={geofence.radius}
+        accuracy={geofence.accuracy}
+        coords={geofence.coords}
         isRetrying={geofence.isRetrying}
         onRetry={geofence.retry}
         onGoBack={() => {
@@ -1081,6 +1081,7 @@ const CustomerMenuContent = () => {
         isVisible={geofence.isPaused}
         distance={geofence.distance}
         radius={geofence.radius}
+        accuracy={geofence.accuracy}
         isRetrying={geofence.isRetrying}
         onRetry={geofence.retry}
       />

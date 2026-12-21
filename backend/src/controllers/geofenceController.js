@@ -15,7 +15,7 @@ const CONSECUTIVE_OUTSIDE_THRESHOLD = 2;
  * Public endpoint for QR customer menu geofencing validation.
  */
 export const validateMenuGeofence = asyncHandler(async (req, res) => {
-  const { restaurantId, restaurantSlug, latitude, longitude } = req.body || {};
+  const { restaurantId, restaurantSlug, latitude, longitude, accuracy } = req.body || {};
 
   let restaurant = null;
 
@@ -53,7 +53,7 @@ export const validateMenuGeofence = asyncHandler(async (req, res) => {
     });
   }
 
-  const result = validateRestaurantGeofence(restaurant, latitude, longitude);
+  const result = validateRestaurantGeofence(restaurant, latitude, longitude, accuracy);
 
   if (result.allowed) {
     const payload = { allowed: true };

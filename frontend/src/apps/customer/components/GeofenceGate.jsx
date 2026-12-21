@@ -7,6 +7,8 @@ export const GeofenceGate = ({
   status,
   distance,
   radius,
+  accuracy = null,
+  coords = null,
   isRetrying,
   onRetry,
   onGoBack,
@@ -92,22 +94,46 @@ export const GeofenceGate = ({
         </div>
 
         {showStats && (
-          <div className="grid grid-cols-2 gap-3 pt-1">
-            <div className="rounded-2xl border border-white/10 bg-[#09090B]/70 p-3.5">
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                Distance from Restaurant
-              </span>
-              <span className="mt-1 block text-lg font-extrabold text-[#FF6A00] tabular-nums">
-                {typeof distance === 'number' ? `${distance} m` : '--'}
-              </span>
+          <div className="space-y-3 pt-1">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="rounded-2xl border border-white/10 bg-[#09090B]/70 p-3.5">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                  Distance from Restaurant
+                </span>
+                <span className="mt-1 block text-lg font-extrabold text-[#FF6A00] tabular-nums">
+                  {typeof distance === 'number' ? `${distance} m` : '--'}
+                </span>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-[#09090B]/70 p-3.5">
+                <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                  Allowed Radius
+                </span>
+                <span className="mt-1 block text-lg font-extrabold text-white tabular-nums">
+                  {typeof radius === 'number' ? `${radius} m` : '--'}
+                </span>
+              </div>
             </div>
-            <div className="rounded-2xl border border-white/10 bg-[#09090B]/70 p-3.5">
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                Allowed Radius
-              </span>
-              <span className="mt-1 block text-lg font-extrabold text-white tabular-nums">
-                {typeof radius === 'number' ? `${radius} m` : '--'}
-              </span>
+
+            {/* TEMPORARY TESTING READOUT: GPS accuracy & coordinates */}
+            <div className="rounded-2xl border border-white/10 bg-[#09090B]/70 p-3 text-left text-[11px] space-y-1">
+              <div className="flex justify-between">
+                <span className="text-zinc-400">GPS Accuracy</span>
+                <span className="font-mono font-bold text-amber-400 tabular-nums">
+                  {typeof accuracy === 'number' ? `±${accuracy} m` : '--'}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-zinc-400">GPS Tolerance</span>
+                <span className="font-mono text-zinc-200 tabular-nums">+10 m</span>
+              </div>
+              {coords && (
+                <div className="flex justify-between">
+                  <span className="text-zinc-400">Your Coords</span>
+                  <span className="font-mono text-zinc-300 tabular-nums">
+                    {coords.latitude.toFixed(6)}, {coords.longitude.toFixed(6)}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -143,6 +169,7 @@ export const LocationPausedOverlay = ({
   isVisible,
   distance,
   radius,
+  accuracy = null,
   isRetrying,
   onRetry,
 }) => (
@@ -175,23 +202,31 @@ export const LocationPausedOverlay = ({
           </div>
 
           {typeof distance === 'number' && typeof radius === 'number' && (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-white/10 bg-zinc-900/90 p-3">
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                  Distance
-                </span>
-                <span className="mt-1 block text-base font-extrabold text-[#FF6A00] tabular-nums">
-                  {distance} m
-                </span>
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl border border-white/10 bg-zinc-900/90 p-3">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                    Distance
+                  </span>
+                  <span className="mt-1 block text-base font-extrabold text-[#FF6A00] tabular-nums">
+                    {distance} m
+                  </span>
+                </div>
+                <div className="rounded-xl border border-white/10 bg-zinc-900/90 p-3">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                    Allowed Radius
+                  </span>
+                  <span className="mt-1 block text-base font-extrabold text-white tabular-nums">
+                    {radius} m
+                  </span>
+                </div>
               </div>
-              <div className="rounded-xl border border-white/10 bg-zinc-900/90 p-3">
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                  Allowed Radius
-                </span>
-                <span className="mt-1 block text-base font-extrabold text-white tabular-nums">
-                  {radius} m
-                </span>
-              </div>
+              {typeof accuracy === 'number' && (
+                <div className="rounded-xl border border-white/10 bg-zinc-900/90 px-3 py-2 flex justify-between text-[11px]">
+                  <span className="text-zinc-400">GPS Accuracy</span>
+                  <span className="font-mono font-bold text-amber-400">±{accuracy} m</span>
+                </div>
+              )}
             </div>
           )}
 
