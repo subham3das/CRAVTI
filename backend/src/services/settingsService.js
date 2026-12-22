@@ -1,6 +1,7 @@
 import { RestaurantSettings } from '../models/RestaurantSettings.js';
 import { Restaurant } from '../models/Restaurant.js';
 import { emitToRestaurant } from '../config/socket.js';
+import { validateTaxSettings } from '../utils/billCalculator.js';
 
 /**
  * Get or initialize settings for a restaurant
@@ -51,24 +52,14 @@ export const updateRestaurantSettingsService = async (restaurantId, data = {}) =
     restaurantProfile,
   } = data;
 
-  // Validations
-  if (gstPercentage !== undefined) {
-    const num = Number(gstPercentage);
-    if (isNaN(num) || num < 0 || num > 100) {
-      const err = new Error('GST percentage must be between 0 and 100');
-      err.statusCode = 400;
-      throw err;
-    }
-  }
-
-  if (serviceChargeType === 'percentage' && serviceChargeValue !== undefined) {
-    const num = Number(serviceChargeValue);
-    if (isNaN(num) || num < 0 || num > 100) {
-      const err = new Error('Service charge percentage cannot exceed 100%');
-      err.statusCode = 400;
-      throw err;
-    }
-  }
+  // Validations (GST 0-100%, Service Charge % 0-100%, Flat >= 0)
+  validateTaxSettings({
+    gstEnabled,
+    gstPercentage,
+    serviceChargeEnabled,
+    serviceChargeType,
+    serviceChargeValue,
+  });
 
   if (receiptPrefix && receiptPrefix.length > 5) {
     const err = new Error('Receipt prefix cannot exceed 5 characters');

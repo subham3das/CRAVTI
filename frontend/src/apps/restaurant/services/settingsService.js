@@ -27,3 +27,6 @@ export const fetchGeofenceApi = () =>
 export const updateGeofenceApi = (data) =>
   api.put('/settings/geofence', data).then((r) => r.data);
 
+export const calculateRestaurantBillApi = (payload) =>
+  api.post('/settings/calculate-bill', payload).then((r) => r.data);
+

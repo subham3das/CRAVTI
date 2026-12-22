@@ -197,16 +197,26 @@ export const ThermalReceiptModal = ({ isOpen, onClose, receiptData }) => {
                     <span>-{formatCurrency(pricing.discount)}</span>
                   </div>
                 )}
-                {pricing.gst > 0 && (
-                  <div className="flex justify-between">
-                    <span>GST (CGST+SGST):</span>
-                    <span>{formatCurrency(pricing.gst)}</span>
-                  </div>
-                )}
                 {pricing.serviceCharge > 0 && (
                   <div className="flex justify-between">
-                    <span>Service Charge:</span>
+                    <span>
+                      Service Charge
+                      {receiptData.serviceChargeType === 'percentage' && Number(receiptData.serviceChargeValue) > 0
+                        ? ` (${receiptData.serviceChargeValue}%)`
+                        : ''}
+                      :
+                    </span>
                     <span>{formatCurrency(pricing.serviceCharge)}</span>
+                  </div>
+                )}
+                {pricing.gst > 0 && (
+                  <div className="flex justify-between">
+                    <span>
+                      GST
+                      {Number(receiptData.gstPercentage) > 0 ? ` (${receiptData.gstPercentage}%)` : ''}
+                      :
+                    </span>
+                    <span>{formatCurrency(pricing.gst)}</span>
                   </div>
                 )}
                 {pricing.packagingCharge > 0 && (

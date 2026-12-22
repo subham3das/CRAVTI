@@ -11,6 +11,7 @@ import { isDesktopApp } from '../../../offline';
 import { playNewOrderSound, playOrderChime, setStoredNotificationVolume } from '../utils/soundNotification';
 import { formatCurrency } from '../../../shared/utils/formatters';
 import { fetchGatewayStatusApi, testGatewayConnectionApi } from '../../../shared/services/paymentService';
+import { calculateRestaurantBillApi } from '../services/settingsService';
 import {
   FiSettings,
   FiClock,
@@ -252,17 +253,49 @@ export const Settings = () => {
     });
   };
 
+  // Server-calculated receipt preview sample (2x Paneer Tikka @ 240, 1x Butter Naan @ 60)
+  const [receiptPreviewTotals, setReceiptPreviewTotals] = useState(null);
+
+  useEffect(() => {
+    if (activeTab !== 'receipt') return undefined;
+    let cancelled = false;
+    calculateRestaurantBillApi({
+      items: [
+        { originalPrice: 240, sellingPrice: 240, quantity: 2 },
+        { originalPrice: 60, sellingPrice: 60, quantity: 1 },
+      ],
+    })
+      .then((res) => {
+        if (cancelled) return;
+        const data = res?.data || res;
+        if (data && typeof data.grandTotal === 'number') {
+          setReceiptPreviewTotals(data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab, settings]);
+
   // Save Settings
   const handleSave = async () => {
-    // Validation: GST
-    const gstVal = Number(formData.gstPercentage);
-    if (isNaN(gstVal) || gstVal < 0 || gstVal > 100) {
+    // Validation: GST (0-100%)
+    const rawGst = formData.gstPercentage;
+    const gstVal = Number(rawGst);
+    if (rawGst === '' || rawGst === null || !Number.isFinite(gstVal) || gstVal < 0 || gstVal > 100) {
       toast.error('GST percentage must be between 0% and 100%');
       return;
     }
 
-    // Validation: Service Charge
-    if (formData.serviceChargeType === 'percentage' && Number(formData.serviceChargeValue) > 100) {
+    // Validation: Service Charge (% 0-100, flat >= 0)
+    const rawSc = formData.serviceChargeValue;
+    const scVal = Number(rawSc);
+    if (rawSc === '' || rawSc === null || !Number.isFinite(scVal) || scVal < 0) {
+      toast.error('Service charge value cannot be negative');
+      return;
+    }
+    if (formData.serviceChargeType === 'percentage' && scVal > 100) {
       toast.error('Service charge cannot exceed 100%');
       return;
     }
@@ -283,7 +316,14 @@ export const Settings = () => {
 
     try {
       setSaving(true);
-      await updateSettings(formData);
+      await updateSettings({
+        ...formData,
+        gstEnabled: Boolean(formData.gstEnabled),
+        gstPercentage: gstVal,
+        serviceChargeEnabled: Boolean(formData.serviceChargeEnabled),
+        serviceChargeType: formData.serviceChargeType === 'flat' ? 'flat' : 'percentage',
+        serviceChargeValue: scVal,
+      });
       setIsDirty(false);
     } catch {
       // Error handled by context toast
@@ -1036,23 +1076,29 @@ export const Settings = () => {
               <div className="py-2.5 space-y-1 text-[11px]">
                 <div className="flex justify-between text-slate-500">
                   <span>Subtotal:</span>
-                  <span>₹540.00</span>
+                  <span>{formatCurrency(receiptPreviewTotals?.subtotal ?? 540)}</span>
                 </div>
-                {formData.gstEnabled && (
+                {receiptPreviewTotals?.serviceChargeEnabled && receiptPreviewTotals?.serviceChargeAmount > 0 && (
                   <div className="flex justify-between text-slate-500">
-                    <span>GST ({formData.gstPercentage}%):</span>
-                    <span>₹{((540 * (Number(formData.gstPercentage) || 0)) / 100).toFixed(2)}</span>
+                    <span>
+                      Service Charge
+                      {receiptPreviewTotals.serviceChargeType === 'percentage'
+                        ? ` (${receiptPreviewTotals.serviceChargeValue}%)`
+                        : ''}
+                      :
+                    </span>
+                    <span>{formatCurrency(receiptPreviewTotals.serviceChargeAmount)}</span>
+                  </div>
+                )}
+                {receiptPreviewTotals?.gstEnabled && receiptPreviewTotals?.gstAmount > 0 && (
+                  <div className="flex justify-between text-slate-500">
+                    <span>GST ({receiptPreviewTotals.gstPercentage}%):</span>
+                    <span>{formatCurrency(receiptPreviewTotals.gstAmount)}</span>
                   </div>
                 )}
                 <div className="flex justify-between font-black text-xs text-slate-900 pt-1 border-t border-slate-200">
                   <span>Grand Total:</span>
-                  <span>
-                    ₹
-                    {(
-                      540 +
-                      (formData.gstEnabled ? (540 * (Number(formData.gstPercentage) || 0)) / 100 : 0)
-                    ).toFixed(2)}
-                  </span>
+                  <span>{formatCurrency(receiptPreviewTotals?.grandTotal ?? 540)}</span>
                 </div>
               </div>
 

@@ -24,6 +24,7 @@ import {
   editOngoingOrderApi,
 } from '../../../../shared/services/orderService';
 import { fetchMenuItemsApi } from '../../services/menuService';
+import { calculateRestaurantBillApi } from '../../services/settingsService';
 import { useSettings } from '../../context/SettingsContext';
 import { generateReceiptPdf, RECEIPT_TEMPLATES } from '../../../../shared/utils/receiptGenerator';
 import { networkMonitor, getOfflineReceipt, isOfflineOrderId } from '../../../../offline';
@@ -106,50 +107,50 @@ export const OrderDetailsModal = ({
       .slice(0, 12);
   }, [menuItems, menuSearch]);
 
-  // Live recalculated preview while editing items
-  const editPreview = useMemo(() => {
-    if (!isEditingItems) return null;
-    let fullSubtotal = 0;
-    let itemDiscounts = 0;
-    for (const item of draftItems) {
-      const orig = Number(item.originalPrice) || Number(item.sellingPrice) || Number(item.price) || 0;
-      const sell = Number(item.sellingPrice) || Number(item.price) || orig;
-      const qty = Math.max(1, parseInt(item.quantity, 10) || 1);
-      fullSubtotal += orig * qty;
-      itemDiscounts += Math.max(0, (orig - sell) * qty);
-    }
-    fullSubtotal = Math.round(fullSubtotal * 100) / 100;
-    itemDiscounts = Math.round(itemDiscounts * 100) / 100;
-    const afterItemSubtotal = Math.max(0, fullSubtotal - itemDiscounts);
+  // Server-calculated preview while editing items (frontends never calculate taxes/charges)
+  const [editPreview, setEditPreview] = useState(null);
 
-    const bType = order?.billDiscount?.type || 'none';
-    const bVal = Math.max(0, Number(order?.billDiscount?.value) || 0);
-    let billDiscAmt = 0;
-    if (bType === 'percentage') {
-      billDiscAmt = Math.round(((afterItemSubtotal * Math.min(100, bVal)) / 100) * 100) / 100;
-    } else if (bType === 'flat') {
-      billDiscAmt = Math.min(afterItemSubtotal, bVal);
+  useEffect(() => {
+    if (!isEditingItems || !Array.isArray(draftItems) || draftItems.length === 0) {
+      setEditPreview(null);
+      return undefined;
     }
 
-    const totalDiscount = Math.round((itemDiscounts + billDiscAmt) * 100) / 100;
-    const taxableAmount = Math.max(0, fullSubtotal - totalDiscount);
-    const gstPercent = settings?.gstEnabled !== false ? Number(settings?.gstPercentage ?? 5) : 0;
-    const tax = Math.round(((taxableAmount * gstPercent) / 100) * 100) / 100;
+    let cancelled = false;
+    calculateRestaurantBillApi({
+      items: draftItems.map((item) => ({
+        itemId: item.itemId || item.menuItemId,
+        menuItemId: item.menuItemId || item.itemId,
+        originalPrice: Number(item.originalPrice) || Number(item.sellingPrice) || Number(item.price) || 0,
+        sellingPrice: Number(item.sellingPrice) || Number(item.price) || Number(item.originalPrice) || 0,
+        quantity: Math.max(1, parseInt(item.quantity, 10) || 1),
+      })),
+      billDiscount: order?.billDiscount || { type: 'none', value: 0 },
+      packagingCharge: Number(order?.packagingCharge) || 0,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        const data = res?.data || res;
+        if (data && typeof data.grandTotal === 'number') {
+          setEditPreview({
+            subtotal: data.subtotal,
+            discount: data.discount,
+            serviceCharge: data.serviceChargeAmount,
+            serviceChargeType: data.serviceChargeType,
+            serviceChargeValue: data.serviceChargeValue,
+            tax: data.gstAmount,
+            gstPercentage: data.gstPercentage,
+            grandTotal: data.grandTotal,
+          });
+        }
+      })
+      .catch(() => {
+        // Keep previous preview on transient error
+      });
 
-    let serviceCharge = 0;
-    if (settings?.serviceChargeEnabled) {
-      if (settings.serviceChargeType === 'percentage') {
-        serviceCharge =
-          Math.round(((taxableAmount * (Number(settings.serviceChargeValue) || 0)) / 100) * 100) / 100;
-      } else {
-        serviceCharge = Math.round((Number(settings.serviceChargeValue) || 0) * 100) / 100;
-      }
-    }
-
-    const grandTotal =
-      Math.round((taxableAmount + tax + serviceCharge + (Number(order?.packagingCharge) || 0)) * 100) / 100;
-
-    return { subtotal: fullSubtotal, discount: totalDiscount, tax, serviceCharge, grandTotal };
+    return () => {
+      cancelled = true;
+    };
   }, [isEditingItems, draftItems, order?.billDiscount, order?.packagingCharge, settings]);
 
   if (!isOpen || !order) return null;
@@ -301,8 +302,11 @@ export const OrderDetailsModal = ({
   const summary = editPreview || {
     subtotal: order.subtotal,
     discount: order.discount,
-    tax: order.tax,
-    serviceCharge: order.serviceCharge,
+    serviceCharge: order.serviceChargeAmount ?? order.serviceCharge,
+    serviceChargeType: order.serviceChargeType || 'percentage',
+    serviceChargeValue: Number(order.serviceChargeValue || 0),
+    tax: order.gstAmount ?? order.tax,
+    gstPercentage: Number(order.gstPercentage || 0),
     grandTotal: order.grandTotal,
   };
 
@@ -864,18 +868,25 @@ export const OrderDetailsModal = ({
                   <span>- {formatCurrency(summary.discount)}</span>
                 </div>
               )}
-              {summary.tax > 0 && (
-                <div className="flex justify-between text-xs text-slate-600">
-                  <span>Taxes</span>
-                  <span className="font-semibold text-slate-900">{formatCurrency(summary.tax)}</span>
-                </div>
-              )}
               {summary.serviceCharge > 0 && (
                 <div className="flex justify-between text-xs text-slate-600">
-                  <span>Service Charge</span>
+                  <span>
+                    Service Charge
+                    {summary.serviceChargeType === 'percentage' && summary.serviceChargeValue > 0
+                      ? ` (${summary.serviceChargeValue}%)`
+                      : ''}
+                  </span>
                   <span className="font-semibold text-slate-900">
                     {formatCurrency(summary.serviceCharge)}
                   </span>
+                </div>
+              )}
+              {summary.tax > 0 && (
+                <div className="flex justify-between text-xs text-slate-600">
+                  <span>
+                    GST{summary.gstPercentage > 0 ? ` (${summary.gstPercentage}%)` : ''}
+                  </span>
+                  <span className="font-semibold text-slate-900">{formatCurrency(summary.tax)}</span>
                 </div>
               )}
               <div className="border-t border-slate-200 pt-2 flex justify-between text-sm font-extrabold text-slate-900">

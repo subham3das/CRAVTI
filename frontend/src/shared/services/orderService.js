@@ -32,6 +32,9 @@ export const fetchActiveCustomerOrderApi = (restaurantSlug, tableId, guestId, de
 export const placeCustomerOrderApi = (orderData) =>
   publicApi.post('/order/place', orderData).then((r) => r.data);
 
+export const calculateCustomerBillPreviewApi = (payload) =>
+  publicApi.post('/order/calculate-preview', payload).then((r) => r.data);
+
 export const validateGeofenceApi = (payload) =>
   publicApi.post('/menu/geofence/validate', payload).then((r) => r.data);
 

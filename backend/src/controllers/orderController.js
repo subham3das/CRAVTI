@@ -20,6 +20,7 @@ import {
   applyOrderDiscountService,
   editOngoingOrderService,
   generateKitchenSlipService,
+  calculateOrderPreviewService,
 } from '../services/orderService.js';
 import { Receipt } from '../models/Receipt.js';
 import { Order } from '../models/Order.js';
@@ -61,6 +62,19 @@ export const getActiveCustomerOrder = asyncHandler(async (req, res) => {
     deviceId,
   });
   return sendSuccess(res, 'Active order fetched', { order }, HTTP_STATUS.OK, { order });
+});
+
+export const calculateOrderPreview = asyncHandler(async (req, res) => {
+  const { restaurantId, restaurantSlug, items = [] } = req.body || {};
+  const totals = await calculateOrderPreviewService({
+    restaurantId,
+    restaurantSlug,
+    items,
+    billDiscount: { type: 'none', value: 0 },
+    packagingCharge: 0,
+    trustItemPrices: false,
+  });
+  return sendSuccess(res, 'Bill preview calculated successfully', totals, HTTP_STATUS.OK, totals);
 });
 
 export const placeOrder = asyncHandler(async (req, res) => {
@@ -167,8 +181,13 @@ export const getOrderReceipt = asyncHandler(async (req, res) => {
           })),
           subtotal: Number(order.subtotal || 0),
           discount: Number(order.discount || 0),
-          gst: Number(order.tax || 0),
-          serviceCharge: Number(order.serviceCharge || 0),
+          gst: Number(order.gstAmount ?? order.tax ?? 0),
+          gstEnabled: order.gstEnabled !== false,
+          gstPercentage: Number(order.gstPercentage ?? 0),
+          serviceCharge: Number(order.serviceChargeAmount ?? order.serviceCharge ?? 0),
+          serviceChargeEnabled: Boolean(order.serviceChargeEnabled),
+          serviceChargeType: order.serviceChargeType || 'percentage',
+          serviceChargeValue: Number(order.serviceChargeValue ?? 0),
           grandTotal: Number(order.grandTotal || 0),
           paymentMethod:
             order.paymentMethod && order.paymentMethod !== 'none'

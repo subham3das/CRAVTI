@@ -22,6 +22,7 @@ import {
 import { MdQrCodeScanner, MdRestaurantMenu } from 'react-icons/md';
 import {
   fetchCustomerMenuApi,
+  calculateCustomerBillPreviewApi,
   placeCustomerOrderApi,
   callWaiterApi,
   requestWaterApi,
@@ -466,20 +467,49 @@ const CustomerMenuContent = () => {
     }
   };
 
-  // Tax calculations
-  const taxPercent = useMemo(() => {
-    if (settings?.gstEnabled === false) return 0;
-    return Number(settings?.gstPercentage) || 0;
-  }, [settings]);
+  // Server-calculated bill preview (frontends never calculate taxes or service charges)
+  const [billPreview, setBillPreview] = useState(null);
 
-  const taxAmount = useMemo(() => {
-    if (taxPercent <= 0) return 0;
-    return Math.round(grandTotal * (taxPercent / 100) * 100) / 100;
-  }, [grandTotal, taxPercent]);
+  useEffect(() => {
+    if (!restaurantSlug || !Array.isArray(cart) || cart.length === 0) {
+      setBillPreview(null);
+      return undefined;
+    }
 
-  const calculatedGrandTotal = useMemo(() => {
-    return Math.round((grandTotal + taxAmount) * 100) / 100;
-  }, [grandTotal, taxAmount]);
+    let cancelled = false;
+    calculateCustomerBillPreviewApi({
+      restaurantSlug,
+      items: cart.map((i) => ({
+        menuItemId: i.menuItemId,
+        quantity: i.quantity,
+      })),
+    })
+      .then((res) => {
+        if (cancelled) return;
+        const data = res?.data || res;
+        if (data && typeof data.grandTotal === 'number') {
+          setBillPreview(data);
+        }
+      })
+      .catch(() => {
+        // Retain prior preview silently if a transient network error occurs
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cart, restaurantSlug, settings]);
+
+  const previewSubtotal = billPreview?.subtotal ?? subtotal;
+  const previewDiscount = billPreview?.discount ?? discount;
+  const previewServiceCharge = billPreview?.serviceChargeAmount ?? 0;
+  const previewServiceChargeEnabled = Boolean(billPreview?.serviceChargeEnabled);
+  const previewServiceChargeType = billPreview?.serviceChargeType || 'percentage';
+  const previewServiceChargeValue = Number(billPreview?.serviceChargeValue || 0);
+  const previewGstEnabled = Boolean(billPreview?.gstEnabled);
+  const previewGstPercentage = Number(billPreview?.gstPercentage || 0);
+  const previewTax = billPreview?.gstAmount ?? 0;
+  const previewGrandTotal = billPreview?.grandTotal ?? grandTotal;
 
   // Order Placement (Pay at Counter — customer online payment disabled)
   const handlePlaceOrder = async ({ customerName, customerPhone } = {}) => {
@@ -985,16 +1015,16 @@ const CustomerMenuContent = () => {
                         {totalCount} {totalCount === 1 ? 'item' : 'items'}
                       </span>
                       <span className="text-[11px] text-slate-400 font-medium">
-                        ({formatCurrency(subtotal)})
+                        ({formatCurrency(previewSubtotal)})
                       </span>
                     </div>
                     <div className="flex items-baseline gap-1 mt-0.5">
                       <span className="text-base font-black text-slate-900 leading-tight">
-                        {formatCurrency(calculatedGrandTotal)}
+                        {formatCurrency(previewGrandTotal)}
                       </span>
-                      {taxPercent > 0 && (
+                      {previewGstEnabled && previewGstPercentage > 0 && (
                         <span className="text-[10px] text-slate-400 font-semibold">
-                          incl. {taxPercent}% GST
+                          incl. {previewGstPercentage}% GST
                         </span>
                       )}
                     </div>
@@ -1056,9 +1086,16 @@ const CustomerMenuContent = () => {
         isOpen={isCartOpen}
         onClose={() => setIsCartOpen(false)}
         cart={cart}
-        subtotal={subtotal}
-        discount={discount}
-        grandTotal={grandTotal}
+        subtotal={previewSubtotal}
+        discount={previewDiscount}
+        serviceCharge={previewServiceCharge}
+        serviceChargeEnabled={previewServiceChargeEnabled}
+        serviceChargeType={previewServiceChargeType}
+        serviceChargeValue={previewServiceChargeValue}
+        tax={previewTax}
+        gstEnabled={previewGstEnabled}
+        gstPercentage={previewGstPercentage}
+        grandTotal={previewGrandTotal}
         onUpdateQuantity={handleUpdateQuantity}
         onRemoveItem={removeFromCart}
         onPlaceOrder={handlePlaceOrder}

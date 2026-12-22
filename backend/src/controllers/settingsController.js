@@ -7,7 +7,7 @@ import {
   getPaymentSettingsService,
   updatePaymentSettingsService,
 } from '../services/settingsService.js';
-import { generateReceiptSnapshot } from '../services/orderService.js';
+import { generateReceiptSnapshot, calculateOrderPreviewService } from '../services/orderService.js';
 import { Receipt } from '../models/Receipt.js';
 import { Order } from '../models/Order.js';
 import { Restaurant } from '../models/Restaurant.js';
@@ -60,6 +60,18 @@ export const updatePaymentSettings = asyncHandler(async (req, res) => {
     data: { payments },
   });
   return sendSuccess(res, 'Payment settings updated successfully', { payments }, HTTP_STATUS.OK, { payments });
+});
+
+export const calculateRestaurantBill = asyncHandler(async (req, res) => {
+  const { items = [], billDiscount = { type: 'none', value: 0 }, packagingCharge = 0 } = req.body || {};
+  const totals = await calculateOrderPreviewService({
+    restaurantId: req.restaurantId,
+    items,
+    billDiscount,
+    packagingCharge,
+    trustItemPrices: true,
+  });
+  return sendSuccess(res, 'Bill calculated successfully', totals, HTTP_STATUS.OK, totals);
 });
 
 export const getReceiptByOrder = asyncHandler(async (req, res) => {

@@ -16,6 +16,7 @@ import { calculateSellingPrice } from '../utils/discountCalculator.js';
 import { getImageUrl } from '../utils/imageUtils.js';
 import { validateRestaurantGeofence } from '../utils/geofence.js';
 import { resolveRestaurantTable } from '../utils/tableUtils.js';
+import { calculateBillTotals, buildOrderTaxSnapshot } from '../utils/billCalculator.js';
 
 /**
  * Helper to release table status to 'available' if no other active orders exist on that table
@@ -78,8 +79,13 @@ export const generateReceiptSnapshot = async (orderId) => {
         existing.paidAt = order.paidAt || existing.paidAt || new Date();
         existing.subtotal = Number(order.subtotal || 0);
         existing.discount = Number(order.discount || 0);
-        existing.gst = Number(order.tax || 0);
-        existing.serviceCharge = Number(order.serviceCharge || 0);
+        existing.gst = Number(order.gstAmount ?? order.tax ?? 0);
+        existing.gstEnabled = order.gstEnabled !== false;
+        existing.gstPercentage = Number(order.gstPercentage ?? 0);
+        existing.serviceCharge = Number(order.serviceChargeAmount ?? order.serviceCharge ?? 0);
+        existing.serviceChargeEnabled = Boolean(order.serviceChargeEnabled);
+        existing.serviceChargeType = order.serviceChargeType || 'percentage';
+        existing.serviceChargeValue = Number(order.serviceChargeValue ?? 0);
         existing.grandTotal = Number(order.grandTotal || 0);
         await existing.save();
       }
@@ -152,8 +158,13 @@ export const generateReceiptSnapshot = async (orderId) => {
       })),
       subtotal: Number(order.subtotal || 0),
       discount: Number(order.discount || 0),
-      gst: Number(order.tax || 0),
-      serviceCharge: Number(order.serviceCharge || 0),
+      gst: Number(order.gstAmount ?? order.tax ?? 0),
+      gstEnabled: order.gstEnabled !== false,
+      gstPercentage: Number(order.gstPercentage ?? 0),
+      serviceCharge: Number(order.serviceChargeAmount ?? order.serviceCharge ?? 0),
+      serviceChargeEnabled: Boolean(order.serviceChargeEnabled),
+      serviceChargeType: order.serviceChargeType || 'percentage',
+      serviceChargeValue: Number(order.serviceChargeValue ?? 0),
       grandTotal: Number(order.grandTotal || 0),
       paymentMethod: resolvedMethod,
       paymentStatus: resolvedStatus,
@@ -692,35 +703,13 @@ export const placeOrderService = async (payload) => {
   // =========================================================================
   // CASE B: CREATE NEW ORDER (Table becomes occupied automatically)
   // =========================================================================
-  let subtotal = 0;
-  let totalDiscount = 0;
-  for (const item of validatedNewItems) {
-    const orig = item.originalPrice;
-    const sell = item.sellingPrice;
-    const qty = item.quantity;
-    subtotal += orig * qty;
-    totalDiscount += (orig - sell) * qty;
-  }
-
-  subtotal = Math.round(subtotal * 100) / 100;
-  totalDiscount = Math.round(totalDiscount * 100) / 100;
-  const taxableAmount = Math.max(0, subtotal - totalDiscount);
-
-  // Dynamic GST from RestaurantSettings
-  const gstPercent = (settings.gstEnabled !== false) ? (Number(settings.gstPercentage) || 0) : 0;
-  const tax = Math.round(taxableAmount * (gstPercent / 100) * 100) / 100;
-
-  // Dynamic Service Charge from RestaurantSettings
-  let serviceCharge = 0;
-  if (settings.serviceChargeEnabled) {
-    if (settings.serviceChargeType === 'percentage') {
-      serviceCharge = Math.round(taxableAmount * ((Number(settings.serviceChargeValue) || 0) / 100) * 100) / 100;
-    } else {
-      serviceCharge = Math.round((Number(settings.serviceChargeValue) || 0) * 100) / 100;
-    }
-  }
-
-  const grandTotal = Math.round((taxableAmount + tax + serviceCharge) * 100) / 100;
+  const totals = calculateBillTotals({
+    items: validatedNewItems,
+    billDiscount: { type: 'none', value: 0 },
+    settings,
+    packagingCharge: 0,
+  });
+  const taxSnapshot = buildOrderTaxSnapshot(totals);
 
   const orderNumber = await getNextOrderNumber(2027);
 
@@ -736,11 +725,7 @@ export const placeOrderService = async (payload) => {
     sessionId: sessionId || '',
     orderNumber,
     items: validatedNewItems,
-    subtotal,
-    discount: totalDiscount,
-    tax,
-    serviceCharge,
-    grandTotal,
+    ...taxSnapshot,
     status: 'placed',
     statusHistory: [
       {
@@ -1779,60 +1764,112 @@ export const handleServiceRequestService = async ({ orderId, restaurantId, reque
  * Shared recalculation helper preserving item discounts + bill-level discount + GST + service charge
  */
 export const recalculateOrderTotals = (order, settings = {}) => {
-  let fullSubtotal = 0;
-  let itemDiscounts = 0;
+  const totals = calculateBillTotals({
+    items: order.items || [],
+    billDiscount: order.billDiscount || { type: 'none', value: 0 },
+    settings,
+    packagingCharge: order.packagingCharge || 0,
+  });
 
-  for (const item of order.items || []) {
-    const orig = Number(item.originalPrice) || Number(item.sellingPrice) || Number(item.price) || 0;
-    const sell = Number(item.sellingPrice) || Number(item.price) || orig;
-    const qty = Math.max(1, parseInt(item.quantity, 10) || 1);
-    fullSubtotal += orig * qty;
-    itemDiscounts += Math.max(0, (orig - sell) * qty);
+  const snapshot = buildOrderTaxSnapshot(totals);
+  Object.assign(order, snapshot);
+  order.billDiscount = totals.billDiscount;
+  return totals;
+};
+
+/**
+ * Server-side bill preview calculation for Customer Cart & Restaurant Panel.
+ * Uses DB menu item prices (when menuItemId provided) and latest saved RestaurantSettings.
+ */
+export const calculateOrderPreviewService = async ({
+  restaurantId = null,
+  restaurantSlug = '',
+  items = [],
+  billDiscount = { type: 'none', value: 0 },
+  packagingCharge = 0,
+  trustItemPrices = false,
+} = {}) => {
+  let restaurant = null;
+  if (restaurantId && mongoose.Types.ObjectId.isValid(restaurantId)) {
+    restaurant = await Restaurant.findOne({ _id: restaurantId, isDeleted: { $ne: true } })
+      .select('_id')
+      .lean();
+  } else if (restaurantSlug && typeof restaurantSlug === 'string') {
+    const cleanSlug = restaurantSlug.trim().toLowerCase();
+    const isObjId = mongoose.Types.ObjectId.isValid(cleanSlug);
+    restaurant = await Restaurant.findOne({
+      $or: [
+        { slug: cleanSlug },
+        ...(isObjId ? [{ _id: new mongoose.Types.ObjectId(cleanSlug) }] : []),
+      ],
+      isDeleted: { $ne: true },
+    })
+      .select('_id')
+      .lean();
   }
 
-  fullSubtotal = Math.round(fullSubtotal * 100) / 100;
-  itemDiscounts = Math.round(itemDiscounts * 100) / 100;
-  const afterItemSubtotal = Math.max(0, Math.round((fullSubtotal - itemDiscounts) * 100) / 100);
-
-  const bDiscType = order.billDiscount?.type || 'none';
-  const bDiscVal = Math.max(0, Number(order.billDiscount?.value) || 0);
-  let billDiscountAmount = 0;
-  if (bDiscType === 'percentage') {
-    const pct = Math.min(100, bDiscVal);
-    billDiscountAmount = Math.round(((afterItemSubtotal * pct) / 100) * 100) / 100;
-  } else if (bDiscType === 'flat') {
-    billDiscountAmount = Math.min(afterItemSubtotal, bDiscVal);
-  }
-  billDiscountAmount = Math.round(billDiscountAmount * 100) / 100;
-
-  const totalDiscount = Math.round((itemDiscounts + billDiscountAmount) * 100) / 100;
-  const taxableAmount = Math.max(0, Math.round((fullSubtotal - totalDiscount) * 100) / 100);
-
-  const gstPercent = settings?.gstEnabled !== false ? Number(settings?.gstPercentage) || 0 : 0;
-  const tax = Math.round(taxableAmount * (gstPercent / 100) * 100) / 100;
-
-  let serviceCharge = 0;
-  if (settings?.serviceChargeEnabled) {
-    if (settings.serviceChargeType === 'percentage') {
-      serviceCharge = Math.round(taxableAmount * ((Number(settings.serviceChargeValue) || 0) / 100) * 100) / 100;
-    } else {
-      serviceCharge = Math.round((Number(settings.serviceChargeValue) || 0) * 100) / 100;
-    }
+  if (!restaurant) {
+    const error = new Error('Restaurant not found');
+    error.statusCode = 404;
+    throw error;
   }
 
-  const packagingCharge = Math.max(0, Number(order.packagingCharge) || 0);
-  const grandTotal = Math.round((taxableAmount + tax + serviceCharge + packagingCharge) * 100) / 100;
-
-  order.subtotal = fullSubtotal;
-  order.discount = totalDiscount;
-  order.billDiscount = {
-    type: bDiscType,
-    value: bDiscType === 'none' ? 0 : bDiscVal,
-    amount: billDiscountAmount,
+  const settings = (await RestaurantSettings.findOne({ restaurantId: restaurant._id }).lean()) || {
+    gstEnabled: true,
+    gstPercentage: 5,
+    serviceChargeEnabled: false,
+    serviceChargeType: 'percentage',
+    serviceChargeValue: 0,
   };
-  order.tax = tax;
-  order.serviceCharge = serviceCharge;
-  order.grandTotal = grandTotal;
+
+  let hydratedItems = [];
+  if (Array.isArray(items) && items.length > 0) {
+    const itemIds = items
+      .map((i) => i?.menuItemId || i?.itemId)
+      .filter((id) => id && mongoose.Types.ObjectId.isValid(id));
+
+    const dbItems =
+      itemIds.length > 0
+        ? await MenuItem.find({
+            _id: { $in: itemIds },
+            restaurantId: restaurant._id,
+            isDeleted: { $ne: true },
+          })
+            .select('_id price sellingPrice')
+            .lean()
+        : [];
+    const dbMap = new Map(dbItems.map((m) => [m._id.toString(), m]));
+
+    hydratedItems = items.map((reqItem) => {
+      const idKey = (reqItem?.menuItemId || reqItem?.itemId || '').toString();
+      const dbItem = dbMap.get(idKey);
+      const qty = Math.max(1, parseInt(reqItem?.quantity, 10) || 1);
+
+      if (dbItem) {
+        const orig = Number(dbItem.price) || 0;
+        const sell =
+          trustItemPrices && reqItem?.sellingPrice !== undefined
+            ? Number(reqItem.sellingPrice)
+            : Number(dbItem.sellingPrice) || orig;
+        return { originalPrice: orig, sellingPrice: sell, quantity: qty };
+      }
+
+      if (trustItemPrices) {
+        const orig = Number(reqItem?.originalPrice ?? reqItem?.price ?? reqItem?.sellingPrice ?? 0);
+        const sell = Number(reqItem?.sellingPrice ?? reqItem?.price ?? orig);
+        return { originalPrice: orig, sellingPrice: sell, quantity: qty };
+      }
+
+      return { originalPrice: 0, sellingPrice: 0, quantity: qty };
+    });
+  }
+
+  return calculateBillTotals({
+    items: hydratedItems,
+    billDiscount,
+    settings,
+    packagingCharge,
+  });
 };
 
 const emitOrderUpdatedAll = (order) => {

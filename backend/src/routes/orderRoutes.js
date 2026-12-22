@@ -19,6 +19,7 @@ import {
   applyOrderDiscount,
   editOngoingOrder,
   generateKitchenSlip,
+  calculateOrderPreview,
 } from '../controllers/orderController.js';
 import {
   getCustomerCategories,
@@ -52,6 +53,7 @@ router.get('/status/:id', getOrderById);
 router.get('/status', (req, res) => res.status(200).json({ success: true, message: 'Ordering system active' }));
 
 router.get('/active-session/:restaurantSlug/:tableId', getActiveCustomerOrder);
+router.post('/calculate-preview', calculateOrderPreview);
 router.post('/place', placeOrder);
 router.post('/', placeOrder);
 router.get('/track/:id', getOrderById);

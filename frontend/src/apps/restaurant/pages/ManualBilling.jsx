@@ -12,9 +12,10 @@ import { MdLocalFireDepartment } from 'react-icons/md';
 import { fetchMenuItemsApi } from '../services/menuService';
 import { fetchCategoriesApi } from '../services/categoryService';
 import { fetchTablesApi } from '../services/tableService';
-import { fetchSettingsApi } from '../services/settingsService';
+import { fetchSettingsApi, calculateRestaurantBillApi } from '../services/settingsService';
 import { createManualOrderApi } from '../../../shared/services/orderService';
 import { useAuth } from '../context/AuthContext';
+import { useSettings } from '../context/SettingsContext';
 import {
   isDesktopApp,
   networkMonitor,
@@ -36,6 +37,7 @@ import { PosOrderItem } from '../components/orders/pos/PosOrderItem';
 export const ManualBilling = () => {
   const navigate = useNavigate();
   const { restaurant } = useAuth();
+  const { settings: liveSettings } = useSettings();
   const searchInputRef = useRef(null);
 
   const [categories, setCategories] = useState([]);
@@ -276,48 +278,104 @@ export const ManualBilling = () => {
     setCartItems((prev) => prev.filter((_, i) => i !== index));
   }, []);
 
-  // Order Subtotal & Tax Preview
+  // Sync live Socket.IO settings updates into Manual Billing immediately
+  const activeSettings = liveSettings || settings;
+
+  const [serverTotals, setServerTotals] = useState(null);
+
+  useEffect(() => {
+    if (!Array.isArray(cartItems) || cartItems.length === 0) {
+      setServerTotals(null);
+      return undefined;
+    }
+
+    if (networkMonitor.isOffline()) {
+      return undefined;
+    }
+
+    let cancelled = false;
+    calculateRestaurantBillApi({
+      items: cartItems.map((item) => ({
+        itemId: item.itemId || item.menuItemId,
+        menuItemId: item.menuItemId || item.itemId,
+        originalPrice: item.price || item.sellingPrice || 0,
+        sellingPrice: item.sellingPrice || item.price || 0,
+        quantity: item.quantity,
+      })),
+      billDiscount: { type: 'none', value: 0 },
+      packagingCharge: 0,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        const data = res?.data || res;
+        if (data && typeof data.grandTotal === 'number') {
+          setServerTotals(data);
+        }
+      })
+      .catch(() => {
+        // Keep previous totals on transient error
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cartItems, activeSettings]);
+
   const calculations = useMemo(() => {
+    if (cartItems.length === 0) {
+      return {
+        subtotal: 0,
+        itemDiscounts: 0,
+        serviceChargeEnabled: false,
+        serviceChargeType: 'percentage',
+        serviceChargeValue: 0,
+        serviceChargeAmount: 0,
+        gstEnabled: false,
+        gstRate: 0,
+        gstAmount: 0,
+        grandTotal: 0,
+      };
+    }
+
+    if (serverTotals && !networkMonitor.isOffline()) {
+      return {
+        subtotal: serverTotals.subtotal,
+        itemDiscounts: serverTotals.discount,
+        serviceChargeEnabled: Boolean(serverTotals.serviceChargeEnabled),
+        serviceChargeType: serverTotals.serviceChargeType || 'percentage',
+        serviceChargeValue: Number(serverTotals.serviceChargeValue || 0),
+        serviceChargeAmount: serverTotals.serviceChargeAmount,
+        gstEnabled: Boolean(serverTotals.gstEnabled),
+        gstRate: Number(serverTotals.gstPercentage || 0),
+        gstAmount: serverTotals.gstAmount,
+        grandTotal: serverTotals.grandTotal,
+      };
+    }
+
+    // Display-only item sum while awaiting backend response or in offline desktop mode
     let subtotal = 0;
     let itemDiscounts = 0;
-
     cartItems.forEach((item) => {
-      const original = item.price || item.sellingPrice || 0;
-      const selling = item.sellingPrice || item.price || 0;
+      const original = Number(item.price || item.sellingPrice || 0);
+      const selling = Number(item.sellingPrice || item.price || 0);
       subtotal += original * item.quantity;
       itemDiscounts += Math.max(0, (original - selling) * item.quantity);
     });
-
-    const taxableAmount = Math.max(0, subtotal - itemDiscounts);
-    const isGstEnabled = settings?.gstEnabled !== false;
-    const gstRate = isGstEnabled ? Number(settings?.gstPercentage || 5) : 0;
-    const gstAmount = Math.round(((taxableAmount * gstRate) / 100) * 100) / 100;
-
-    const isServiceEnabled = Boolean(settings?.serviceChargeEnabled);
-    let serviceChargeAmount = 0;
-    if (isServiceEnabled) {
-      if (settings?.serviceChargeType === 'percentage') {
-        serviceChargeAmount =
-          Math.round(((taxableAmount * (Number(settings?.serviceChargeValue) || 0)) / 100) * 100) / 100;
-      } else if (settings?.serviceChargeValue) {
-        serviceChargeAmount = Math.round(Number(settings.serviceChargeValue) * 100) / 100;
-      } else if (settings?.serviceChargePercentage) {
-        serviceChargeAmount =
-          Math.round(((taxableAmount * Number(settings.serviceChargePercentage)) / 100) * 100) / 100;
-      }
-    }
-
-    const grandTotal = Math.round((taxableAmount + gstAmount + serviceChargeAmount) * 100) / 100;
+    const afterDiscount = Math.max(0, Math.round((subtotal - itemDiscounts) * 100) / 100);
 
     return {
       subtotal: Math.round(subtotal * 100) / 100,
       itemDiscounts: Math.round(itemDiscounts * 100) / 100,
-      gstRate,
-      gstAmount,
-      serviceChargeAmount,
-      grandTotal,
+      serviceChargeEnabled: Boolean(activeSettings?.serviceChargeEnabled),
+      serviceChargeType: activeSettings?.serviceChargeType || 'percentage',
+      serviceChargeValue: Number(activeSettings?.serviceChargeValue || 0),
+      serviceChargeAmount: 0,
+      gstEnabled: activeSettings?.gstEnabled !== false,
+      gstRate: activeSettings?.gstEnabled !== false ? Number(activeSettings?.gstPercentage ?? 0) : 0,
+      gstAmount: 0,
+      grandTotal: afterDiscount,
     };
-  }, [cartItems, settings]);
+  }, [cartItems, serverTotals, activeSettings]);
 
   // Create live order & redirect to Live Orders
   const handleGenerateOrder = useCallback(async () => {
@@ -792,20 +850,25 @@ export const ManualBilling = () => {
                 </div>
               )}
 
+              {calculations.serviceChargeAmount > 0 && (
+                <div className="flex justify-between text-slate-600">
+                  <span>
+                    Service Charge
+                    {calculations.serviceChargeType === 'percentage' && calculations.serviceChargeValue > 0
+                      ? ` (${calculations.serviceChargeValue}%)`
+                      : ''}
+                  </span>
+                  <span className="font-bold text-slate-900 font-mono">
+                    {formatCurrency(calculations.serviceChargeAmount)}
+                  </span>
+                </div>
+              )}
+
               {calculations.gstAmount > 0 && (
                 <div className="flex justify-between text-slate-600">
                   <span>GST ({calculations.gstRate}%)</span>
                   <span className="font-bold text-slate-900 font-mono">
                     {formatCurrency(calculations.gstAmount)}
-                  </span>
-                </div>
-              )}
-
-              {calculations.serviceChargeAmount > 0 && (
-                <div className="flex justify-between text-slate-600">
-                  <span>Service Charge</span>
-                  <span className="font-bold text-slate-900 font-mono">
-                    {formatCurrency(calculations.serviceChargeAmount)}
                   </span>
                 </div>
               )}

@@ -9,6 +9,7 @@ import {
   getReceiptByOrder,
   getGeofence,
   updateGeofence,
+  calculateRestaurantBill,
 } from '../controllers/settingsController.js';
 import {
   getBankDetails,
@@ -38,6 +39,8 @@ router.put('/payments', updatePaymentSettings);
 
 router.get('/geofence', getGeofence);
 router.put('/geofence', updateGeofence);
+
+router.post('/calculate-bill', calculateRestaurantBill);
 
 router.get('/receipt/:orderId', getReceiptByOrder);
 

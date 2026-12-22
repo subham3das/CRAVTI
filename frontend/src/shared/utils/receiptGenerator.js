@@ -291,18 +291,27 @@ const renderThermal80mm = (receipt) => {
     y += 4.2;
   };
 
+  const scValue = Number(receipt.serviceChargeValue || 0);
+  const serviceChargeLabel =
+    receipt.serviceChargeType === 'percentage' && scValue > 0
+      ? `Service Charge (${scValue}%)`
+      : 'Service Charge';
+
+  const gstPct = Number(receipt.gstPercentage || 0);
+  const gstLabel = gstPct > 0 ? `GST (${gstPct}%)` : 'GST';
+
   printRow('Subtotal', formatReceiptCurrency(receipt.subtotal));
 
   if (Number(receipt.discount || 0) > 0) {
     printRow('Discount', `- ${formatReceiptCurrency(receipt.discount)}`);
   }
 
-  if (Number(receipt.gst || 0) > 0) {
-    printRow('GST (5%)', formatReceiptCurrency(receipt.gst));
+  if (Number(receipt.serviceCharge || 0) > 0) {
+    printRow(serviceChargeLabel, formatReceiptCurrency(receipt.serviceCharge));
   }
 
-  if (Number(receipt.serviceCharge || 0) > 0) {
-    printRow('Service Charge', formatReceiptCurrency(receipt.serviceCharge));
+  if (Number(receipt.gst || 0) > 0) {
+    printRow(gstLabel, formatReceiptCurrency(receipt.gst));
   }
 
   y += 0.5;
@@ -401,10 +410,34 @@ const renderA4Invoice = (receipt) => {
 
   doc.line(14, y, 196, y);
   y += 8;
-  doc.setFont('helvetica', 'bold');
-  doc.text('Grand Total:', 120, y);
-  doc.text(formatReceiptCurrency(receipt.grandTotal), 170, y, { align: 'right' });
-  y += 8;
+
+  const printA4Row = (label, value, isBold = false) => {
+    doc.setFont('helvetica', isBold ? 'bold' : 'normal');
+    doc.text(label, 120, y);
+    doc.text(value, 170, y, { align: 'right' });
+    y += 6;
+  };
+
+  printA4Row('Subtotal:', formatReceiptCurrency(receipt.subtotal));
+  if (Number(receipt.discount || 0) > 0) {
+    printA4Row('Discount:', `- ${formatReceiptCurrency(receipt.discount)}`);
+  }
+  if (Number(receipt.serviceCharge || 0) > 0) {
+    const a4ScVal = Number(receipt.serviceChargeValue || 0);
+    const a4ScLabel =
+      receipt.serviceChargeType === 'percentage' && a4ScVal > 0
+        ? `Service Charge (${a4ScVal}%):`
+        : 'Service Charge:';
+    printA4Row(a4ScLabel, formatReceiptCurrency(receipt.serviceCharge));
+  }
+  if (Number(receipt.gst || 0) > 0) {
+    const a4GstPct = Number(receipt.gstPercentage || 0);
+    const a4GstLabel = a4GstPct > 0 ? `GST (${a4GstPct}%):` : 'GST:';
+    printA4Row(a4GstLabel, formatReceiptCurrency(receipt.gst));
+  }
+  y += 1;
+  printA4Row('Grand Total:', formatReceiptCurrency(receipt.grandTotal), true);
+  y += 3;
 
   const { method: a4Method, status: a4Status } = formatReceiptPaymentInfo(receipt);
   doc.setFont('helvetica', 'normal');

@@ -20,6 +20,13 @@ export const CustomerCartDrawer = ({
   cart,
   subtotal,
   discount,
+  serviceCharge = 0,
+  serviceChargeEnabled = false,
+  serviceChargeType = 'percentage',
+  serviceChargeValue = 0,
+  tax = 0,
+  gstEnabled = false,
+  gstPercentage = 0,
   grandTotal,
   onUpdateQuantity,
   onRemoveItem,
@@ -213,17 +220,36 @@ export const CustomerCartDrawer = ({
               className="sticky bottom-0 left-0 right-0 shrink-0 bg-white border-t border-slate-200/90 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] p-4 space-y-3 z-30"
               style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
             >
-              {/* Bill Summary */}
+              {/* Bill Summary (all tax/charge figures come strictly from backend) */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs text-slate-600">
-                  <span>Item Total</span>
+                  <span>Subtotal</span>
                   <span className="font-medium text-slate-800">{formatCurrency(subtotal)}</span>
                 </div>
 
                 {discount > 0 && (
                   <div className="flex items-center justify-between text-xs font-medium text-emerald-600">
-                    <span>Menu Discount</span>
+                    <span>Discount</span>
                     <span>- {formatCurrency(discount)}</span>
+                  </div>
+                )}
+
+                {serviceChargeEnabled && serviceCharge > 0 && (
+                  <div className="flex items-center justify-between text-xs text-slate-600">
+                    <span>
+                      Service Charge
+                      {serviceChargeType === 'percentage' && Number(serviceChargeValue) > 0
+                        ? ` (${serviceChargeValue}%)`
+                        : ''}
+                    </span>
+                    <span className="font-medium text-slate-800">{formatCurrency(serviceCharge)}</span>
+                  </div>
+                )}
+
+                {gstEnabled && tax > 0 && (
+                  <div className="flex items-center justify-between text-xs text-slate-600">
+                    <span>GST{Number(gstPercentage) > 0 ? ` (${gstPercentage}%)` : ''}</span>
+                    <span className="font-medium text-slate-800">{formatCurrency(tax)}</span>
                   </div>
                 )}
 

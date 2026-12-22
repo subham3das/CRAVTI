@@ -13,6 +13,7 @@ import { SOCKET_EVENTS } from '../constants/socketEvents.js';
 import { createRestaurantNotification } from './notificationService.js';
 import { getImageUrl } from '../utils/imageUtils.js';
 import { recordOrderSettlement } from './settlementService.js';
+import { calculateBillTotals, buildOrderTaxSnapshot } from '../utils/billCalculator.js';
 
 export const sanitizeManualOrder = (order) => {
   if (!order) return order;
@@ -35,18 +36,11 @@ export const sanitizeManualOrder = (order) => {
 /**
  * Helper to compute tax and charges reusing restaurant settings
  */
-const calculateManualBillTotals = (items, billDiscount = {}, settings = {}) => {
-  let subtotal = 0;
-  let itemDiscountsTotal = 0;
-
+const calculateManualBillTotals = (items, billDiscount = {}, settings = {}, packagingChargeOverride = null) => {
   const validatedItems = items.map((item) => {
     const qty = Math.max(1, parseInt(item.quantity, 10) || 1);
     const originalPrice = Number(item.originalPrice || item.price || item.sellingPrice || 0);
     const sellingPrice = Number(item.sellingPrice || item.price || originalPrice);
-    const itemDiscount = Math.max(0, (originalPrice - sellingPrice) * qty);
-
-    subtotal += originalPrice * qty;
-    itemDiscountsTotal += itemDiscount;
 
     return {
       itemId: item.itemId || item.menuItemId,
@@ -63,54 +57,21 @@ const calculateManualBillTotals = (items, billDiscount = {}, settings = {}) => {
     };
   });
 
-  subtotal = Math.round(subtotal * 100) / 100;
-  itemDiscountsTotal = Math.round(itemDiscountsTotal * 100) / 100;
+  const packagingCharge =
+    packagingChargeOverride !== null
+      ? Math.max(0, Number(packagingChargeOverride) || 0)
+      : Math.max(0, Number(settings?.packagingCharge) || 0);
 
-  // Calculate Bill-Level Discount (Flat or Percentage)
-  let billDiscountAmount = 0;
-  if (billDiscount && billDiscount.type !== 'none') {
-    const val = Number(billDiscount.value) || 0;
-    if (billDiscount.type === 'percentage') {
-      billDiscountAmount = Math.round((subtotal * (Math.min(100, Math.max(0, val)) / 100)) * 100) / 100;
-    } else if (billDiscount.type === 'flat') {
-      billDiscountAmount = Math.min(subtotal, Math.max(0, val));
-    }
-  }
-
-  const totalDiscount = Math.round((itemDiscountsTotal + billDiscountAmount) * 100) / 100;
-  const taxableAmount = Math.max(0, subtotal - totalDiscount);
-
-  // Reusable GST from Restaurant Settings
-  const gstPercent = settings?.gstEnabled !== false ? (Number(settings?.gstPercentage) || 0) : 0;
-  const tax = Math.round(taxableAmount * (gstPercent / 100) * 100) / 100;
-
-  // Service Charge from Settings
-  let serviceCharge = 0;
-  if (settings?.serviceChargeEnabled) {
-    if (settings.serviceChargeType === 'percentage') {
-      serviceCharge = Math.round(taxableAmount * ((Number(settings.serviceChargeValue) || 0) / 100) * 100) / 100;
-    } else {
-      serviceCharge = Math.round((Number(settings.serviceChargeValue) || 0) * 100) / 100;
-    }
-  }
-
-  // Packaging and Delivery Charges
-  const packagingCharge = Math.max(0, Number(settings?.packagingCharge) || 0);
-
-  const grandTotal = Math.round((taxableAmount + tax + serviceCharge + packagingCharge) * 100) / 100;
+  const totals = calculateBillTotals({
+    items: validatedItems,
+    billDiscount,
+    settings,
+    packagingCharge,
+  });
 
   return {
     validatedItems,
-    subtotal,
-    itemDiscountsTotal,
-    billDiscountAmount,
-    totalDiscount,
-    taxableAmount,
-    gstPercent,
-    tax,
-    serviceCharge,
-    packagingCharge,
-    grandTotal,
+    ...totals,
   };
 };
 
@@ -204,7 +165,13 @@ export const createManualOrderService = async ({ restaurantId, user, payload = {
     };
   });
 
-  const totals = calculateManualBillTotals(hydratedItems, billDiscount, settings);
+  const totals = calculateManualBillTotals(
+    hydratedItems,
+    billDiscount,
+    settings,
+    action === 'generate_live_order' ? 0 : null
+  );
+  const taxSnapshot = buildOrderTaxSnapshot(totals);
 
   // Generate unique sequential Order Number
   const orderNumber = await getNextOrderNumber(2027);
@@ -233,19 +200,9 @@ export const createManualOrderService = async ({ restaurantId, user, payload = {
     guestId: 'manual_' + Date.now().toString(36),
     orderNumber,
     items: totals.validatedItems,
-    subtotal: totals.subtotal,
-    discount: totals.totalDiscount,
-    billDiscount: {
-      type: billDiscount.type || 'none',
-      value: Number(billDiscount.value) || 0,
-      amount: totals.billDiscountAmount,
-    },
-    tax: totals.tax,
-    serviceCharge: totals.serviceCharge,
+    ...taxSnapshot,
+    billDiscount: totals.billDiscount,
     packagingCharge: isLiveOrder ? 0 : totals.packagingCharge,
-    grandTotal: isLiveOrder
-      ? Math.round((totals.taxableAmount + totals.tax + totals.serviceCharge) * 100) / 100
-      : totals.grandTotal,
     status,
     statusHistory: [
       {
@@ -579,17 +536,9 @@ export const updateManualOrderService = async ({ restaurantId, user, orderId, pa
     const totals = calculateManualBillTotals(hydratedItems, activeDiscount, settings);
 
     order.items = totals.validatedItems;
-    order.subtotal = totals.subtotal;
-    order.discount = totals.totalDiscount;
-    order.billDiscount = {
-      type: activeDiscount.type || 'none',
-      value: Number(activeDiscount.value) || 0,
-      amount: totals.billDiscountAmount,
-    };
-    order.tax = totals.tax;
-    order.serviceCharge = totals.serviceCharge;
+    Object.assign(order, buildOrderTaxSnapshot(totals));
+    order.billDiscount = totals.billDiscount;
     order.packagingCharge = totals.packagingCharge;
-    order.grandTotal = totals.grandTotal;
   }
 
   if (billType) order.billType = billType;
@@ -843,8 +792,13 @@ export const printManualOrderReceiptService = async ({ restaurantId, orderId }) 
       itemsSnapshot: order.items,
       subtotal: order.subtotal,
       discount: order.discount,
-      gst: order.tax,
-      serviceCharge: order.serviceCharge,
+      gst: order.gstAmount ?? order.tax,
+      gstEnabled: order.gstEnabled !== false,
+      gstPercentage: Number(order.gstPercentage ?? 0),
+      serviceCharge: order.serviceChargeAmount ?? order.serviceCharge,
+      serviceChargeEnabled: Boolean(order.serviceChargeEnabled),
+      serviceChargeType: order.serviceChargeType || 'percentage',
+      serviceChargeValue: Number(order.serviceChargeValue ?? 0),
       grandTotal: order.grandTotal,
       paymentMethod: order.paymentMethod,
       paymentStatus: order.paymentStatus,

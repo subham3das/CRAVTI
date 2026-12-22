@@ -583,10 +583,23 @@ export const CustomerOrderTrack = () => {
                 <span>- {formatCurrency(order.discount)}</span>
               </div>
             )}
-            {order.tax > 0 && (
+            {Number(order.serviceChargeAmount ?? order.serviceCharge ?? 0) > 0 && (
               <div className="flex justify-between">
-                <span>Tax (5% GST)</span>
-                <span>{formatCurrency(order.tax)}</span>
+                <span>
+                  Service Charge
+                  {order.serviceChargeType === 'percentage' && Number(order.serviceChargeValue) > 0
+                    ? ` (${order.serviceChargeValue}%)`
+                    : ''}
+                </span>
+                <span>{formatCurrency(order.serviceChargeAmount ?? order.serviceCharge)}</span>
+              </div>
+            )}
+            {Number(order.gstAmount ?? order.tax ?? 0) > 0 && (
+              <div className="flex justify-between">
+                <span>
+                  GST{Number(order.gstPercentage) > 0 ? ` (${order.gstPercentage}%)` : ''}
+                </span>
+                <span>{formatCurrency(order.gstAmount ?? order.tax)}</span>
               </div>
             )}
             <div className="flex justify-between font-extrabold text-sm text-slate-900 pt-1 border-t border-slate-100">

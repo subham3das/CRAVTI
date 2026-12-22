@@ -17,6 +17,7 @@ import { createRestaurantNotification, createAdminNotification } from './notific
 import { getImageUrl } from '../utils/imageUtils.js';
 import { resolveRestaurantTable } from '../utils/tableUtils.js';
 import { recordOrderSettlement, handleSettlementRefundService } from './settlementService.js';
+import { calculateBillTotals, buildOrderTaxSnapshot } from '../utils/billCalculator.js';
 
 /**
  * Constant helper for timing-safe string comparison
@@ -188,23 +189,17 @@ export const createPaymentOrderService = async ({
       totalDiscount += (originalPrice - sellingPrice) * qty;
     }
 
-    subtotal = Math.round(subtotal * 100) / 100;
-    totalDiscount = Math.round(totalDiscount * 100) / 100;
-    const taxableAmount = Math.max(0, subtotal - totalDiscount);
+    const totals = calculateBillTotals({
+      items: validatedNewItems,
+      billDiscount: { type: 'none', value: 0 },
+      settings,
+      packagingCharge: 0,
+    });
+    const taxSnapshot = buildOrderTaxSnapshot(totals);
 
-    const gstPercent = (settings?.gstEnabled !== false) ? (Number(settings?.gstPercentage) || 0) : 0;
-    const tax = Math.round(taxableAmount * (gstPercent / 100) * 100) / 100;
-
-    let serviceCharge = 0;
-    if (settings?.serviceChargeEnabled) {
-      if (settings.serviceChargeType === 'percentage') {
-        serviceCharge = Math.round(taxableAmount * ((Number(settings.serviceChargeValue) || 0) / 100) * 100) / 100;
-      } else {
-        serviceCharge = Math.round((Number(settings.serviceChargeValue) || 0) * 100) / 100;
-      }
-    }
-
-    grandTotal = Math.round((taxableAmount + tax + serviceCharge) * 100) / 100;
+    subtotal = taxSnapshot.subtotal;
+    totalDiscount = taxSnapshot.discount;
+    grandTotal = taxSnapshot.grandTotal;
     amountInPaise = Math.max(100, Math.round(grandTotal * 100));
     receiptIdentifier = `prepay_${Date.now().toString(36)}_${Math.random().toString(36).substring(2, 6)}`;
 
@@ -219,11 +214,7 @@ export const createPaymentOrderService = async ({
       customerName: customerName?.trim() || 'Guest',
       customerPhone: customerPhone?.trim() || '',
       items: validatedNewItems,
-      subtotal,
-      discount: totalDiscount,
-      tax,
-      serviceCharge,
-      grandTotal,
+      ...taxSnapshot,
       estimatedPrepTime: maxPrepTime,
     };
   }
@@ -391,7 +382,14 @@ export const createPrepaidOrderFromPayload = async (payment, razorpayPaymentId, 
     subtotal: prepayPayload.subtotal,
     discount: prepayPayload.discount,
     tax: prepayPayload.tax,
+    gstEnabled: prepayPayload.gstEnabled !== false,
+    gstPercentage: Number(prepayPayload.gstPercentage ?? 0),
+    gstAmount: Number(prepayPayload.gstAmount ?? prepayPayload.tax ?? 0),
     serviceCharge: prepayPayload.serviceCharge,
+    serviceChargeEnabled: Boolean(prepayPayload.serviceChargeEnabled),
+    serviceChargeType: prepayPayload.serviceChargeType || 'percentage',
+    serviceChargeValue: Number(prepayPayload.serviceChargeValue ?? 0),
+    serviceChargeAmount: Number(prepayPayload.serviceChargeAmount ?? prepayPayload.serviceCharge ?? 0),
     grandTotal: prepayPayload.grandTotal,
     status: 'placed',
     statusHistory: [

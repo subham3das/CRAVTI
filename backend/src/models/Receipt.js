@@ -97,7 +97,28 @@ const receiptSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    gstEnabled: {
+      type: Boolean,
+      default: true,
+    },
+    gstPercentage: {
+      type: Number,
+      default: 0,
+    },
     serviceCharge: {
+      type: Number,
+      default: 0,
+    },
+    serviceChargeEnabled: {
+      type: Boolean,
+      default: false,
+    },
+    serviceChargeType: {
+      type: String,
+      enum: ['percentage', 'flat'],
+      default: 'percentage',
+    },
+    serviceChargeValue: {
       type: Number,
       default: 0,
     },
