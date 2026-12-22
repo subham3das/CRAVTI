@@ -28,6 +28,7 @@ export const RestaurantProfile = () => {
   const [loading, setLoading] = useState(true);
   const [coverFile, setCoverFile] = useState(null);
   const [coverPreview, setCoverPreview] = useState(null);
+  const [removeCoverImage, setRemoveCoverImage] = useState(false);
 
   const {
     register,
@@ -56,15 +57,10 @@ export const RestaurantProfile = () => {
             closingTime: r.timing?.closingTime || '11:00 PM',
             gstNumber: r.taxInfo?.gstNumber || '',
             fssaiNumber: r.taxInfo?.fssaiNumber || '',
-            holderName: r.bankDetails?.holderName || '',
-            bankName: r.bankDetails?.bankName || '',
-            accountNumber: r.bankDetails?.accountNumber || '',
-            ifscCode: r.bankDetails?.ifscCode || '',
-            upiId: r.bankDetails?.upiId || '',
-            linkedAccountId: r.linkedAccountId || '',
           });
-          if (r.coverImage?.url) {
-            setCoverPreview(r.coverImage.url);
+          const coverUrl = r.coverImage?.secure_url || r.coverImage?.url || '';
+          if (coverUrl) {
+            setCoverPreview(coverUrl);
           }
         }
       } catch (err) {
@@ -84,6 +80,7 @@ export const RestaurantProfile = () => {
         return;
       }
       setCoverFile(file);
+      setRemoveCoverImage(false);
       const reader = new FileReader();
       reader.onloadend = () => setCoverPreview(reader.result);
       reader.readAsDataURL(file);
@@ -124,28 +121,19 @@ export const RestaurantProfile = () => {
         })
       );
 
-      formData.append(
-        'bankDetails',
-        JSON.stringify({
-          holderName: data.holderName,
-          bankName: data.bankName,
-          accountNumber: data.accountNumber,
-          ifscCode: data.ifscCode,
-          upiId: data.upiId,
-          linkedAccountId: data.linkedAccountId,
-        })
-      );
-      if (data.linkedAccountId !== undefined) {
-        formData.append('linkedAccountId', data.linkedAccountId);
-      }
-
       if (coverFile) {
         formData.append('coverImage', coverFile);
+      } else if (removeCoverImage) {
+        formData.append('removeCoverImage', 'true');
       }
 
       const res = await updateProfileApi(formData);
       if (res.success && res.data) {
         setRestaurant(res.data);
+        setCoverFile(null);
+        setRemoveCoverImage(false);
+        const savedCover = res.data.coverImage?.secure_url || res.data.coverImage?.url || null;
+        setCoverPreview(savedCover);
         toast.success('Restaurant profile updated successfully!');
       }
     } catch (err) {
@@ -158,16 +146,12 @@ export const RestaurantProfile = () => {
   }
 
   const completionPercentage = restaurant?.profileCompletionPercentage || 40;
-  const isBankSubmitted =
-    restaurant?.bankDetails?.status === 'submitted' ||
-    restaurant?.verificationStatus === 'submitted';
-  const isPaymentEnabled = restaurant?.paymentEnabled === true;
 
   return (
     <div className="space-y-6 pb-12">
       <PageHeader
         title="Restaurant Profile & Settings"
-        description="Manage your store profile, operating hours, business registrations, and banking details."
+        description="Manage your store profile, operating hours, and business registrations."
         actions={
           <Button
             size="md"
@@ -181,7 +165,7 @@ export const RestaurantProfile = () => {
         }
       />
 
-      {/* Completion & Payment Status Card */}
+      {/* Completion Card */}
       <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex-1">
           <div className="flex items-center gap-2 mb-1.5">
@@ -199,28 +183,6 @@ export const RestaurantProfile = () => {
               className="bg-[#16A34A] h-2 rounded-full transition-all duration-500"
               style={{ width: `${completionPercentage}%` }}
             />
-          </div>
-        </div>
-
-        {/* Verification Status */}
-        <div className="flex items-center gap-3 shrink-0">
-          <div className="text-right">
-            <span className="text-xs text-slate-400 block font-medium">Payment Gateway Status</span>
-            <div className="flex items-center gap-2 mt-0.5">
-              {isPaymentEnabled ? (
-                <Badge variant="success" size="md" dot>
-                  Payments Active
-                </Badge>
-              ) : isBankSubmitted ? (
-                <Badge variant="warning" size="md" dot>
-                  Bank Details Submitted
-                </Badge>
-              ) : (
-                <Badge variant="neutral" size="md" dot>
-                  Verification Pending
-                </Badge>
-              )}
-            </div>
           </div>
         </div>
       </div>
@@ -246,6 +208,7 @@ export const RestaurantProfile = () => {
                     onClick={() => {
                       setCoverFile(null);
                       setCoverPreview(null);
+                      setRemoveCoverImage(true);
                     }}
                     className="absolute top-3 right-3 p-1.5 bg-red-500 text-white rounded-full hover:bg-red-600 shadow"
                   >
@@ -351,78 +314,6 @@ export const RestaurantProfile = () => {
               leftIcon={FiShield}
               {...register('fssaiNumber')}
             />
-          </div>
-        </Card>
-
-        {/* Bank & Settlement Details */}
-        <Card
-          title="Bank Details & Settlements"
-          subtitle="Required to activate online UPI & Card payments"
-          action={
-            isPaymentEnabled ? (
-              <Badge variant="success" size="sm" dot>
-                Verified
-              </Badge>
-            ) : isBankSubmitted ? (
-              <Badge variant="warning" size="sm" dot>
-                Bank Details Submitted
-              </Badge>
-            ) : null
-          }
-        >
-          <div className="space-y-4">
-            {isBankSubmitted && !isPaymentEnabled && (
-              <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800 flex items-start gap-2">
-                <FiInfo className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
-                <span>
-                  <strong>Status: Bank Details Submitted.</strong> Admin verification is required before online payments are activated on your account.
-                </span>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <Input
-                label="Account Holder Name"
-                placeholder="Full name as in passbook"
-                leftIcon={FiCreditCard}
-                {...register('holderName')}
-              />
-              <Input
-                label="Bank Name"
-                placeholder="e.g. HDFC Bank, ICICI Bank"
-                {...register('bankName')}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <Input
-                label="Bank Account Number"
-                placeholder="Account number"
-                {...register('accountNumber')}
-              />
-              <Input
-                label="IFSC Code"
-                placeholder="e.g. HDFC0001234"
-                {...register('ifscCode')}
-              />
-              <Input
-                label="Business UPI ID"
-                placeholder="e.g. restaurant@okhdfcbank"
-                {...register('upiId')}
-              />
-            </div>
-
-            <div className="pt-2 border-t border-slate-100">
-              <Input
-                label="Razorpay Route Account ID (Linked Merchant Account)"
-                placeholder="e.g. acc_1234567890ABCD"
-                helperText="Your official Razorpay Linked Route Account ID. Required for automated direct merchant settlements."
-                readOnly
-                rightIcon={FiLock}
-                className="opacity-70 cursor-not-allowed bg-slate-50/60 font-mono"
-                {...register('linkedAccountId')}
-              />
-            </div>
           </div>
         </Card>
       </form>

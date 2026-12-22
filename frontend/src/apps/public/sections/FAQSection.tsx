@@ -21,7 +21,7 @@ export const FAQSection = () => {
           badge="Got Questions?"
           title="Frequently Asked Questions About"
           titleHighlight="Craviti"
-          subtitle="Everything you need to know about setting up contactless dining, kitchen displays, bank settlements, and hardware requirements."
+          subtitle="Everything you need to know about setting up contactless dining, kitchen displays, counter billing, and hardware requirements."
         />
 
         <div className="space-y-3.5">

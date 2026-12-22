@@ -22,7 +22,7 @@ export type MockupVariant =
   | 'qr-ordering'
   | 'live-orders'
   | 'kitchen-workflow'
-  | 'razorpay-payments'
+  | 'counter-billing'
   | 'reports-analytics'
   | 'cloud-dashboard'
   | 'multi-user-access'
@@ -100,15 +100,15 @@ const MOCKUP_MAP: Record<MockupVariant, MockupConfig> = {
     overlayTitle: '80mm Thermal Kitchen Slip',
     overlayDetail: 'Large dish quantities & spice notes',
   },
-  'razorpay-payments': {
+  'counter-billing': {
     device: 'laptop',
-    title: 'Payment Settlement • Razorpay + POS',
-    badge: 'PAID • Verified',
+    title: 'Counter Billing • Cash, UPI & Card',
+    badge: 'PAID • Recorded',
     badgeTone: 'green',
     screenshot: '/screenshots/manual-billing.png',
     overlayIcon: CreditCard,
-    overlayTitle: 'Instant Payment Reconciliation',
-    overlayDetail: 'UPI QR, Cards & Cash mapped to invoice',
+    overlayTitle: 'Fast Counter Billing',
+    overlayDetail: 'Cash, UPI & Card mapped to invoice',
   },
   'reports-analytics': {
     device: 'laptop',
@@ -148,7 +148,7 @@ const MOCKUP_MAP: Record<MockupVariant, MockupConfig> = {
     screenshot: '/screenshots/dashboard.png',
     overlayIcon: Monitor,
     overlayTitle: 'Available ↔ Occupied Live',
-    overlayDetail: 'Automatically frees table after settlement',
+    overlayDetail: 'Automatically frees table after marking paid',
   },
 };
 

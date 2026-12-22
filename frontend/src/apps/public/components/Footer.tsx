@@ -85,7 +85,7 @@ export const Footer = () => {
             </Link>
 
             <p className="text-xs text-slate-400 leading-relaxed max-w-sm">
-              The complete cloud operating system for modern hospitality. Contactless QR dining, real-time Kitchen Display Systems, unified Razorpay settlements, and enterprise restaurant analytics.
+              The complete cloud operating system for modern hospitality. Contactless QR dining, real-time Kitchen Display Systems, GST-ready counter billing, and restaurant analytics.
             </p>
 
             <div className="text-xs text-slate-400 space-y-1 pt-1">

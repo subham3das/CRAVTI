@@ -1,31 +1,4 @@
-import { api, publicApi } from './api';
-
-/**
- * Customer / Public Payment APIs (No auth headers or cookies)
- * Forwards full payload (orderId, restaurantSlug, tableId, guestSessionId, items, paymentMethod, etc.)
- */
-export const createPaymentOrderApi = async (payload = {}, config = {}) => {
-  const response = await publicApi.post('/payment/create-order', payload, config);
-  return response.data;
-};
-
-export const verifyPaymentApi = async (payload = {}, config = {}) => {
-  const response = await publicApi.post('/payment/verify', payload, config);
-  return response.data;
-};
-
-/**
- * Restaurant Settings Payment Gateway APIs
- */
-export const fetchGatewayStatusApi = async () => {
-  const response = await api.get('/payment/gateway-status');
-  return response.data;
-};
-
-export const testGatewayConnectionApi = async () => {
-  const response = await api.post('/payment/test-connection');
-  return response.data;
-};
+import { api } from './api';
 
 export const fetchPaymentDetailsApi = async (paymentId) => {
   const response = await api.get(`/payment/${paymentId}`);
@@ -33,8 +6,7 @@ export const fetchPaymentDetailsApi = async (paymentId) => {
 };
 
 /**
- * Restaurant Panel Payments & Settlements APIs
- * Strictly tenant-isolated, production real-backend endpoints
+ * Restaurant Panel Payment & Billing Record APIs
  */
 export const fetchRestaurantPaymentsSummaryApi = async () => {
   const response = await api.get('/payment/summary');
@@ -68,11 +40,6 @@ export const fetchRestaurantRefundsApi = async () => {
 
 export const fetchRestaurantFailedPaymentsApi = async () => {
   const response = await api.get('/payment/failed');
-  return response.data;
-};
-
-export const fetchRestaurantBankDetailsApi = async () => {
-  const response = await api.get('/payment/bank-details');
   return response.data;
 };
 

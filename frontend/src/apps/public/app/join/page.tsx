@@ -30,8 +30,8 @@ const BENEFITS = [
     icon: Sparkles,
   },
   {
-    title: 'Razorpay Payments & GST Billing',
-    desc: 'Accept secure online payments through Razorpay alongside cash, card, and UPI with GST-ready invoices.',
+    title: 'Counter Billing & GST Invoicing',
+    desc: 'Collect Cash, UPI, or Card directly at the counter and record payments with GST-ready invoices.',
     icon: CreditCard,
   },
   {
@@ -149,7 +149,7 @@ export default function JoinPage() {
               Onboarding Requirements
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Prepare these four standard business items to activate instant online payments and verified payouts.
+              Prepare these standard business items to configure your restaurant profile and GST-ready invoices.
             </p>
           </div>
 
@@ -184,7 +184,7 @@ export default function JoinPage() {
             {[
               { step: 'Step 1', title: 'Register Account', desc: 'Create your owner credentials and submit restaurant details in 2 minutes.' },
               { step: 'Step 2', title: 'Upload Menu Catalog', desc: 'Our team formats your food items, photos, and allergen tags for free.' },
-              { step: 'Step 3', title: 'Connect Bank & Payouts', desc: 'Submit canceled cheque for automated T+1 Razorpay bank settlement verification.' },
+              { step: 'Step 3', title: 'Configure Taxes & Receipts', desc: 'Set your GST percentage, optional service charge, and receipt header/footer.' },
               { step: 'Step 4', title: 'Print Table QR Codes', desc: 'Download high-res table stands and welcome guests to contactless dining.' },
             ].map((s, idx) => (
               <div key={idx} className="p-5 rounded-2xl bg-white border border-slate-200/80 space-y-2">

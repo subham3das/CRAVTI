@@ -16,7 +16,7 @@ const WHY_CHOOSE_BULLETS = [
   'QR ordering',
   'Live order tracking',
   'Kitchen order management',
-  'Razorpay payment integration',
+  'GST-ready counter billing',
   'Affordable pricing',
   'Free lifetime software support',
   'Continuous product updates',

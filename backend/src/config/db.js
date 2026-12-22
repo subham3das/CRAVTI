@@ -7,6 +7,7 @@ export const connectDB = async () => {
 
     const conn = await mongoose.connect(uri, {
       dbName: 'craviti',
+      family: 4,
     });
 
     console.log(`✅ MongoDB Connected: ${conn.connection.host} [DB: ${conn.connection.name}]`);

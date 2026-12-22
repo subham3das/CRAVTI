@@ -1,4 +1,5 @@
 import { asyncHandler } from '../utils/asyncHandler.js';
+import { uploadImageToCloudinary } from '../services/cloudinaryService.js';
 import {
   createRestaurantTicketService,
   getRestaurantTicketsService,
@@ -68,13 +69,14 @@ export const uploadAttachment = asyncHandler(async (req, res) => {
     });
   }
 
-  // Construct accessible URL
-  const fileUrl = `/uploads/${req.file.filename}`;
+  const uploaded = await uploadImageToCloudinary(req.file, 'craviti/tickets', {
+    resourceType: req.file.mimetype === 'application/pdf' ? 'raw' : 'image',
+  });
+
   res.status(200).json({
     success: true,
     data: {
-      url: fileUrl,
-      filename: req.file.filename,
+      ...uploaded,
       originalname: req.file.originalname,
       size: req.file.size,
     },

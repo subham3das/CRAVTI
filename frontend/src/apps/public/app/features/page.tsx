@@ -29,7 +29,7 @@ import { cn } from '../../lib/utils';
 export const metadata = constructMetadata({
   title: 'Features & Capabilities',
   description:
-    'Explore Craviti features: POS Billing, Desktop POS, Offline Billing, QR Ordering, Live Order Management, Kitchen Order Management, Razorpay Payments, Reports & Analytics, Cloud Dashboard, and Multi-user Access.',
+    'Explore Craviti features: POS Billing, Desktop POS, Offline Billing, QR Ordering, Live Order Management, Kitchen Order Management, Counter Billing, Reports & Analytics, Cloud Dashboard, and Multi-user Access.',
   path: '/features',
 });
 
@@ -80,10 +80,10 @@ const FEATURE_SHOWCASE_META: Record<
     label: 'Kitchen Workflow',
     workflow: ['Generate 80mm KOT', 'Highlight spice notes', 'Track prep stage', 'Reprint in one click'],
   },
-  'razorpay-payments': {
-    variant: 'razorpay-payments',
-    label: 'Razorpay Payments',
-    workflow: ['Choose UPI, Card or Cash', 'Verify Razorpay signature', 'Update bill to PAID', 'Settle to bank'],
+  'counter-billing': {
+    variant: 'counter-billing',
+    label: 'Counter Billing',
+    workflow: ['Guest pays at counter', 'Record Cash, UPI, or Card', 'Update bill to PAID', 'Generate GST receipt'],
   },
   'reports-analytics': {
     variant: 'reports-analytics',
@@ -125,7 +125,7 @@ export default function FeaturesPage() {
 
           <Reveal delay={0.1}>
             <p className="text-base sm:text-lg text-[#6B7280] max-w-2xl mx-auto font-normal">
-              Explore interactive product mockups for Desktop POS, Offline Billing, QR Ordering, Kitchen Slips, Razorpay Payments, Analytics, and Cloud Sync.
+              Explore interactive product mockups for Desktop POS, Offline Billing, QR Ordering, Kitchen Slips, Counter Billing, Analytics, and Cloud Sync.
             </p>
           </Reveal>
 

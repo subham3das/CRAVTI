@@ -6,7 +6,7 @@ import { LEGAL_DOCS } from '../../constants/legal';
 export const metadata = constructMetadata({
   title: 'Merchant Terms & Service Agreement',
   description:
-    'Official terms governing restaurant partnerships, KYC verification, order processing, and automated bank settlements via Razorpay on the Craviti platform.',
+    'Official terms governing restaurant partnerships, counter billing operations, order management, and platform SLAs on Craviti.',
   path: '/merchant-terms',
 });
 

@@ -34,6 +34,16 @@ export const errorHandler = (err, req, res, next) => {
     }
   }
 
+  // Handle Multer upload errors cleanly
+  if (err.name === 'MulterError') {
+    statusCode = HTTP_STATUS.BAD_REQUEST;
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      message = 'Uploaded file is too large. Maximum allowed size is 5 MB for images.';
+    } else {
+      message = err.message || 'File upload failed.';
+    }
+  }
+
   // Handle Mongoose validation errors
   if (err.name === 'ValidationError') {
     statusCode = HTTP_STATUS.BAD_REQUEST;

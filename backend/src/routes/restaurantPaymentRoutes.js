@@ -7,7 +7,6 @@ import {
   getRestaurantSettlementsHistory,
   getRestaurantRefunds,
   getRestaurantFailedPayments,
-  getRestaurantBankDetails,
   exportRestaurantPaymentsCSV,
 } from '../controllers/restaurantPaymentController.js';
 import { protect } from '../middleware/authMiddleware.js';
@@ -26,7 +25,6 @@ router.get('/settlements', getRestaurantSettlementsHistory);
 router.get('/settlements/history', getRestaurantSettlementsHistory);
 router.get('/refunds', getRestaurantRefunds);
 router.get('/failed', getRestaurantFailedPayments);
-router.get('/bank-details', getRestaurantBankDetails);
 router.get('/export', exportRestaurantPaymentsCSV);
 router.get('/', getRestaurantPaymentsList);
 

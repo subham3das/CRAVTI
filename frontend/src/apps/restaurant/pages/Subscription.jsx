@@ -38,7 +38,7 @@ const CRAVITI_PRO_FEATURES = [
   'Analytics Dashboard',
   'Receipt Generation',
   'Restaurant Finance Dashboard',
-  'Restaurant Settlement History',
+  'Billing History & Invoices',
   'Priority Support',
   'Future Updates Included',
 ];
@@ -467,7 +467,7 @@ export const Subscription = () => {
               <FiArrowRight size={15} />
             </button>
             <p className="text-[10px] text-center text-slate-400 mt-2">
-              Secured with Razorpay 256-bit SSL encryption. Cancel anytime with 1-click.
+              Secured with 256-bit SSL encryption. Cancel anytime with 1-click.
             </p>
           </div>
         </motion.div>
@@ -531,7 +531,7 @@ export const Subscription = () => {
                           Download
                         </a>
                       ) : (
-                        <span className="text-slate-400 font-mono text-[11px]">Paid (Razorpay)</span>
+                        <span className="text-slate-400 font-mono text-[11px]">Paid</span>
                       )}
                     </td>
                   </tr>

@@ -19,7 +19,7 @@ export function constructMetadata({
     'Contactless Dining',
     'Kitchen Display System',
     'KDS',
-    'Razorpay Restaurant Settlement',
+    'GST-Ready Restaurant Billing',
     'Digital Menu',
     'Restaurant Analytics',
     'Craviti',

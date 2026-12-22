@@ -37,11 +37,11 @@ const STEPS = [
   },
   {
     step: '04',
-    title: 'Direct Merchant Bank Settlements',
-    subtitle: 'Automated reconciliation via Razorpay',
-    desc: 'Online guest payments via Razorpay (UPI, GPay, Cards) settle directly into your verified bank account according to standard domestic settlement timelines with automated GST invoicing and receipts.',
+    title: 'Pay at Counter & Digital Receipt',
+    subtitle: 'Cash, UPI, or Card recorded by staff',
+    desc: 'Guests pay directly at your counter using Cash, UPI, or Card. Staff mark the bill as paid with one click and Craviti generates a GST-ready digital receipt instantly.',
     icon: Banknote,
-    highlight: 'Direct Bank Settlement',
+    highlight: 'GST-Ready Receipts',
   },
 ];
 

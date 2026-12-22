@@ -4,9 +4,9 @@ import { LegalLayout } from '../../components/LegalLayout';
 import { LEGAL_DOCS } from '../../constants/legal';
 
 export const metadata = constructMetadata({
-  title: 'Payment & Settlement Policy',
+  title: 'Billing & Payment Policy',
   description:
-    'Comprehensive guide to Craviti secure payment processing via Razorpay, zero sensitive credential storage, supported payment methods, and merchant bank settlement timelines.',
+    'Guide to Craviti Pay at Counter dining billing, zero sensitive credential storage, restaurant-recorded Cash/UPI/Card payments, and software subscriptions.',
   path: '/payment-policy',
 });
 

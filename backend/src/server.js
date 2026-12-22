@@ -1,7 +1,15 @@
+import dns from 'node:dns';
+import net from 'node:net';
 import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
+
+// Prefer IPv4 to avoid NAT64/IPv6 ETIMEDOUT on MongoDB Atlas & Cloudinary in Node 20
+dns.setDefaultResultOrder('ipv4first');
+if (typeof net.setDefaultAutoSelectFamily === 'function') {
+  net.setDefaultAutoSelectFamily(false);
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

@@ -70,7 +70,7 @@ export const SystemHealth = () => {
             System Health & Infrastructure Telemetry
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Diagnostic monitoring for Node.js API, MongoDB Atlas, Socket.IO gateway, Cloudinary, and Razorpay.
+            Diagnostic monitoring for Node.js API, MongoDB Atlas, Socket.IO gateway, Cloudinary, and subscription billing.
           </p>
         </div>
 
@@ -219,7 +219,7 @@ export const SystemHealth = () => {
           </div>
         </div>
 
-        {/* 5. Razorpay Webhook Latency & Route */}
+        {/* 5. Subscription Billing Service */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -227,7 +227,7 @@ export const SystemHealth = () => {
                 <FiCreditCard className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="font-bold text-xs text-[#0F172A]">Razorpay Webhook & Route</h3>
+                <h3 className="font-bold text-xs text-[#0F172A]">Subscription Billing</h3>
                 <span className="text-[10px] text-slate-400 font-mono">Signature Guarded</span>
               </div>
             </div>
@@ -242,12 +242,12 @@ export const SystemHealth = () => {
               <span className="font-mono text-slate-800 font-bold">HMAC-SHA256</span>
             </div>
             <div className="flex justify-between text-slate-500">
-              <span>Transfer Latency</span>
-              <span className="font-mono text-emerald-600 font-bold">~180 ms</span>
+              <span>Status</span>
+              <span className="font-mono text-emerald-600 font-bold">Active</span>
             </div>
             <div className="flex justify-between text-slate-500">
-              <span>Route Linked Accounts</span>
-              <span className="font-bold text-slate-800">Direct Auto Transfer</span>
+              <span>Scope</span>
+              <span className="font-bold text-slate-800">Restaurant Subscriptions</span>
             </div>
           </div>
         </div>
@@ -301,7 +301,7 @@ export const SystemHealth = () => {
         <div className="bg-slate-900 rounded-xl p-4 font-mono text-xs text-slate-300 space-y-2 overflow-x-auto">
           <p className="text-emerald-400">[INFO] Database connection pool verified: MongoDB Atlas ready.</p>
           <p className="text-emerald-400">[INFO] Socket.IO listener initialized on all network interfaces.</p>
-          <p className="text-emerald-400">[INFO] Razorpay Route webhook receiver registered at POST /api/payments/webhook.</p>
+          <p className="text-emerald-400">[INFO] Subscription webhook receiver registered.</p>
           <p className="text-slate-400">[TELEMETRY] Platform memory allocation: {metrics.memoryUsage || '128 MB / 512 MB'}. Zero memory leaks detected.</p>
           <p className="text-emerald-400">[HEALTH] Craviti Platform Admin V2 operational check: PASS.</p>
         </div>

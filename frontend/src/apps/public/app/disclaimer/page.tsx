@@ -5,7 +5,7 @@ import { LEGAL_DOCS } from '../../constants/legal';
 
 export const metadata = constructMetadata({
   title: 'Disclaimer',
-  description: 'Allergen, food preparation, and third-party payment gateway legal disclaimers.',
+  description: 'Allergen, food preparation, and platform availability legal disclaimers.',
   path: '/disclaimer',
 });
 

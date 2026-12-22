@@ -5,7 +5,7 @@ export const GENERAL_FAQ: FAQItem[] = [
     category: 'General',
     question: 'What exactly is Craviti?',
     answer:
-      'Craviti is a full-stack restaurant operating system and contactless dining platform. It replaces outdated paper menus and slow billing with digital QR menus, instant guest self-ordering, real-time kitchen displays (KDS), integrated online payments (Razorpay/UPI), table management, and enterprise analytics.',
+      'Craviti is a full-stack restaurant operating system and contactless dining platform. It replaces outdated paper menus and slow billing with digital QR menus, instant guest self-ordering, real-time kitchen displays (KDS), GST-ready counter billing (Cash/UPI/Card), table management, and analytics.',
   },
   {
     category: 'Ordering & Guests',
@@ -26,7 +26,7 @@ export const GENERAL_FAQ: FAQItem[] = [
       'Orders placed by guests trigger instant real-time updates via WebSockets onto your kitchen station screens. Configurable acoustic sound chimes alert chefs immediately, displaying order items, customized notes, table numbers, and elapsed prep timers.',
   },
   {
-    category: 'Payments & Settlement',
+    category: 'Billing & Receipts',
     question: 'Can guests still pay cash, or is it online only?',
     answer:
       'Both! Diners have the flexibility to pay immediately on their phone using UPI, credit/debit cards, and digital wallets, or choose "Pay Cash on Counter". Cashiers have dedicated controls to verify cash receipt and mark bills settled with one click.',

@@ -88,7 +88,7 @@ const STORY_STEPS = [
   {
     id: 'pos-payment',
     label: 'POS receives payment',
-    detail: 'Desktop POS • Razorpay UPI / Cash settled • Table released',
+    detail: 'Desktop POS • Cash / UPI / Card recorded • Table released',
     status: 'PAID • UPI',
     device: 'Desktop POS',
     screenshot: '/screenshots/manual-billing.png',
@@ -247,7 +247,7 @@ export const Hero = () => {
             transition={{ duration: 0.6, delay: 0.2 }}
             className="text-lg sm:text-xl text-[#6B7280] leading-relaxed max-w-3xl mx-auto font-normal"
           >
-            The modern restaurant operating system with Desktop POS, QR Ordering, Live Order Management, Kitchen Management, Analytics, Razorpay Payments, and Cloud Sync—all at an affordable price.
+            The modern restaurant operating system with Desktop POS, QR Ordering, Live Order Management, Kitchen Management, Analytics, GST-Ready Billing, and Cloud Sync—all at an affordable price.
           </motion.p>
 
           {/* CTA Group */}
@@ -294,7 +294,7 @@ export const Hero = () => {
             </span>
             <span className="flex items-center gap-1.5">
               <CheckCircle className="w-4 h-4 text-emerald-500" />
-              <span>Razorpay Payments</span>
+              <span>GST-Ready Billing</span>
             </span>
             <span className="flex items-center gap-1.5">
               <CheckCircle className="w-4 h-4 text-emerald-500" />

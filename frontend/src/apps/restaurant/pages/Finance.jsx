@@ -104,10 +104,10 @@ export const Finance = () => {
             <span className="p-2 bg-emerald-50 text-emerald-600 rounded-xl border border-emerald-100">
               <FiDollarSign className="w-5 h-5" />
             </span>
-            Finance & Settlements
+            Finance & Billing
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Track payout ledger, pending balances, platform invoices, and billing history.
+            Track order billing totals, subscription status, and platform invoices.
           </p>
         </div>
 
@@ -164,7 +164,7 @@ export const Finance = () => {
             {formatCurrency(wallet.settledBalance || 0)}
           </p>
           <span className="text-xs text-slate-400 mt-2 block">
-            Transferred directly to your bank account
+            Recorded directly at your restaurant counter
           </span>
         </div>
 

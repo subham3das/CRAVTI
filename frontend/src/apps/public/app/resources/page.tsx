@@ -173,8 +173,8 @@ export default function ResourcesPage() {
                 category: 'Kitchen Flow',
               },
               {
-                title: 'Mastering Restaurant Cash Flow & Bank Settlements',
-                tagline: 'Navigating Razorpay T+1 payouts, GST invoicing, and chargebacks',
+                title: 'Mastering Restaurant Cash Flow & Billing',
+                tagline: 'Streamlining counter billing, GST invoicing, and daily reports',
                 pages: '22 Pages • PDF',
                 category: 'Finance & Tax',
               },

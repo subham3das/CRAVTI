@@ -39,7 +39,7 @@ export const TESTIMONIALS: Testimonial[] = [
     location: 'Jaipur, Rajasthan',
     avatar: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?w=200&auto=format&fit=crop&q=80',
     quote:
-      'We run a 60-table heritage property. Managing billing during wedding banquets was a nightmare until Craviti introduced instant UPI settlement and automated receipt generation. Diners love the elegance of the mobile menu.',
+      'We run a 60-table heritage property. Managing billing during wedding banquets was a nightmare until Craviti introduced fast counter billing and automated receipt generation. Diners love the elegance of the mobile menu.',
     metrics: {
       stat: '₹18.4L',
       label: 'Monthly Online Volume',

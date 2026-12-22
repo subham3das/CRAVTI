@@ -145,10 +145,14 @@ export const createMenuItemService = async (restaurantId, data, imageFile) => {
     discountValue: data.discountValue || 0,
   });
 
-  let imageData = { url: '', public_id: '' };
+  let imageData = normalizeImage(null);
+  let newlyUploadedImage = null;
   if (imageFile) {
     const uploaded = await uploadImageToCloudinary(imageFile, 'craviti/menu');
-    if (uploaded) imageData = normalizeImage(uploaded);
+    if (uploaded) {
+      newlyUploadedImage = uploaded;
+      imageData = normalizeImage(uploaded);
+    }
   } else if (data.image) {
     imageData = normalizeImage(data.image);
   }
@@ -163,26 +167,34 @@ export const createMenuItemService = async (restaurantId, data, imageFile) => {
     );
   }
 
-  const item = await MenuItem.create({
-    restaurantId,
-    categoryId: data.categoryId,
-    itemName: data.itemName.trim(),
-    description: data.description ? data.description.trim() : '',
-    image: imageData,
-    price: pricing.price,
-    costPrice: pricing.costPrice,
-    offerPrice: pricing.offerPrice,
-    discountType: pricing.discountType,
-    discountValue: pricing.discountValue,
-    sellingPrice: pricing.sellingPrice,
-    foodType: data.foodType || 'veg',
-    availability: data.availability || 'available',
-    preparationTime: Number(data.preparationTime) || 15,
-    popular: data.popular === 'true' || data.popular === true,
-    recommended: data.recommended === 'true' || data.recommended === true,
-    isWaterItem,
-    displayOrder: Number(data.displayOrder) || 0,
-  });
+  let item;
+  try {
+    item = await MenuItem.create({
+      restaurantId,
+      categoryId: data.categoryId,
+      itemName: data.itemName.trim(),
+      description: data.description ? data.description.trim() : '',
+      image: imageData,
+      price: pricing.price,
+      costPrice: pricing.costPrice,
+      offerPrice: pricing.offerPrice,
+      discountType: pricing.discountType,
+      discountValue: pricing.discountValue,
+      sellingPrice: pricing.sellingPrice,
+      foodType: data.foodType || 'veg',
+      availability: data.availability || 'available',
+      preparationTime: Number(data.preparationTime) || 15,
+      popular: data.popular === 'true' || data.popular === true,
+      recommended: data.recommended === 'true' || data.recommended === true,
+      isWaterItem,
+      displayOrder: Number(data.displayOrder) || 0,
+    });
+  } catch (createErr) {
+    if (newlyUploadedImage?.public_id) {
+      await deleteImageFromCloudinary(newlyUploadedImage.public_id, newlyUploadedImage.resource_type);
+    }
+    throw createErr;
+  }
 
   return await MenuItem.findById(item._id).populate('categoryId', 'categoryName isActive');
 };
@@ -249,20 +261,41 @@ export const updateMenuItemService = async (restaurantId, itemId, data, imageFil
   }
   if (data.displayOrder !== undefined) item.displayOrder = Number(data.displayOrder);
 
-  // Handle image replacement with Cloudinary asset cleanup (Standard 21)
+  // Handle image replace/delete safely: upload new -> save DB -> delete old
+  const oldPublicId = item.image?.public_id || '';
+  const oldResourceType = item.image?.resource_type || 'image';
+  let newlyUploadedImage = null;
+  let shouldDeleteOldImage = false;
+
   if (imageFile) {
-    if (item.image?.public_id) {
-      await deleteImageFromCloudinary(item.image.public_id);
-    }
     const uploaded = await uploadImageToCloudinary(imageFile, 'craviti/menu');
-    if (uploaded) item.image = normalizeImage(uploaded);
+    if (uploaded) {
+      newlyUploadedImage = uploaded;
+      item.image = normalizeImage(uploaded);
+      shouldDeleteOldImage = Boolean(oldPublicId);
+    }
+  } else if (data.removeImage === 'true' || data.removeImage === true) {
+    item.image = normalizeImage(null);
+    shouldDeleteOldImage = Boolean(oldPublicId);
   } else if (data.image !== undefined) {
     item.image = normalizeImage(data.image);
   } else if (item.image) {
     item.image = normalizeImage(item.image);
   }
 
-  await item.save();
+  try {
+    await item.save();
+  } catch (saveErr) {
+    if (newlyUploadedImage?.public_id) {
+      await deleteImageFromCloudinary(newlyUploadedImage.public_id, newlyUploadedImage.resource_type);
+    }
+    throw saveErr;
+  }
+
+  if (shouldDeleteOldImage && oldPublicId) {
+    await deleteImageFromCloudinary(oldPublicId, oldResourceType);
+  }
+
   return await MenuItem.findById(item._id).populate('categoryId', 'categoryName isActive');
 };
 

@@ -1,14 +1,9 @@
 import express, { Router } from 'express';
 import jwt from 'jsonwebtoken';
 import {
-  createPaymentOrder,
-  verifyPayment,
-  handlePaymentWebhook,
   razorpayWebhook,
   getPaymentById,
   refundPayment,
-  getGatewayStatus,
-  testGatewayConnection,
   getAdminPayments,
 } from '../controllers/paymentController.js';
 import {
@@ -19,7 +14,6 @@ import {
   getRestaurantSettlementsHistory,
   getRestaurantRefunds,
   getRestaurantFailedPayments,
-  getRestaurantBankDetails,
   exportRestaurantPaymentsCSV,
 } from '../controllers/restaurantPaymentController.js';
 import { protect } from '../middleware/authMiddleware.js';
@@ -51,16 +45,8 @@ router.post(
 );
 
 // ==========================================
-// Customer / Public Payment Checkout Routes
+// Restaurant Owner Billing Record Routes
 // ==========================================
-router.post('/create-order', createPaymentOrder);
-router.post('/verify', verifyPayment);
-
-// ==========================================
-// Restaurant Owner Settings & Diagnostics
-// ==========================================
-router.get('/gateway-status', protect, getGatewayStatus);
-router.post('/test-connection', protect, testGatewayConnection);
 router.get('/summary', protect, requireRestaurant, getRestaurantPaymentsSummary);
 router.get('/chart', protect, requireRestaurant, getRestaurantRevenueChart);
 router.get('/methods', protect, requireRestaurant, getRestaurantPaymentMethods);
@@ -68,7 +54,6 @@ router.get('/settlements', protect, requireRestaurant, getRestaurantSettlementsH
 router.get('/settlements/history', protect, requireRestaurant, getRestaurantSettlementsHistory);
 router.get('/refunds', protect, requireRestaurant, getRestaurantRefunds);
 router.get('/failed', protect, requireRestaurant, getRestaurantFailedPayments);
-router.get('/bank-details', protect, requireRestaurant, getRestaurantBankDetails);
 router.get('/export', protect, requireRestaurant, exportRestaurantPaymentsCSV);
 
 // ==========================================

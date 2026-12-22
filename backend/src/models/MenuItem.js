@@ -29,16 +29,16 @@ const menuItemSchema = new mongoose.Schema(
     },
     image: {
       type: {
-        url: {
-          type: String,
-          default: '',
-        },
-        public_id: {
-          type: String,
-          default: '',
-        },
+        url: { type: String, default: '' },
+        secure_url: { type: String, default: '' },
+        public_id: { type: String, default: '' },
+        format: { type: String, default: '' },
+        width: { type: Number, default: null },
+        height: { type: Number, default: null },
+        resource_type: { type: String, default: 'image' },
+        folder: { type: String, default: '' },
       },
-      default: () => ({ url: '', public_id: '' }),
+      default: () => normalizeImage(null),
       set: (val) => normalizeImage(val),
     },
     price: {

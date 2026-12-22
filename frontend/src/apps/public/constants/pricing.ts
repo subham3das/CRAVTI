@@ -82,7 +82,7 @@ export const PLAN_FEATURES_DETAILED = [
   { id: 'kitchen', label: 'Kitchen Management' },
   { id: 'analytics', label: 'Reports & Analytics' },
   { id: 'cloud', label: 'Cloud Dashboard' },
-  { id: 'payments', label: 'Razorpay Payments' },
+  { id: 'payments', label: 'Counter Billing (Cash, UPI, Card)' },
   { id: 'multi-user', label: 'Multi-user Access' },
   { id: 'support', label: 'Free Lifetime Software Support' },
   { id: 'updates', label: 'Regular Feature Updates' },
@@ -96,7 +96,7 @@ export const PLAN_COMPARISON_MATRIX = [
   'Analytics',
   'Kitchen Management',
   'Live Orders',
-  'Razorpay Payments',
+  'Counter Billing',
   'Multi-user Access',
   'Lifetime Software Support',
   'Regular Updates',
@@ -120,7 +120,7 @@ export const STARTER_PLAN = {
   name: 'Starter Plan',
   badge: 'Complete Restaurant OS',
   tagline:
-    'Everything your restaurant needs — Desktop POS, Offline Billing, QR Ordering, Live Orders, Analytics, and Razorpay Payments.',
+    'Everything your restaurant needs — Desktop POS, Offline Billing, QR Ordering, Live Orders, Analytics, and GST-Ready Billing.',
   priceDisplay: '₹799',
   pricePeriod: '/month',
   billingCycles: [
@@ -181,7 +181,7 @@ export const POS_COMPARISON_ROWS: PosComparisonRow[] = [
   { feature: 'QR Ordering', craviti: '✅', traditional: 'Often Add-on' },
   { feature: 'Live Order Management', craviti: '✅', traditional: 'Varies' },
   { feature: 'Kitchen Order Management', craviti: '✅', traditional: 'Varies' },
-  { feature: 'Razorpay Payments', craviti: '✅', traditional: 'Varies' },
+  { feature: 'Counter Billing (Cash, UPI, Card)', craviti: '✅', traditional: 'Varies' },
   { feature: 'Reports & Analytics', craviti: '✅', traditional: 'Usually Available' },
   { feature: 'Free Lifetime Software Support', craviti: '✅', traditional: 'Often Add-on' },
   { feature: 'Transparent Pricing', craviti: '✅', traditional: 'Varies' },
@@ -191,7 +191,7 @@ export const PRICING_FAQ = [
   {
     question: 'What is included in the Starter Plan pricing?',
     answer:
-      'Starter Plan is ₹799/month (or ₹8,499/year to save ₹1,089, or ₹24,999 for 3 years to save ₹3,765). It includes Desktop POS, Cloud Dashboard, Offline Billing, QR Ordering, Live Order Management, Kitchen Order Management, Reports & Analytics, Razorpay Payment Integration, Multi-user Access, Free Lifetime Software Support, and Regular Feature Updates.',
+      'Starter Plan is ₹799/month (or ₹8,499/year to save ₹1,089, or ₹24,999 for 3 years to save ₹3,765). It includes Desktop POS, Cloud Dashboard, Offline Billing, QR Ordering, Live Order Management, Kitchen Order Management, Reports & Analytics, GST-Ready Billing, Multi-user Access, Free Lifetime Software Support, and Regular Feature Updates.',
   },
   {
     question: 'What does the ₹3,000 One-Time Setup Fee cover?',
@@ -204,9 +204,9 @@ export const PRICING_FAQ = [
       'Free Lifetime Software Support refers to product assistance, bug fixes, and software updates only so your Craviti POS and dashboard stay reliable as your restaurant grows.',
   },
   {
-    question: 'How do Razorpay payments and payouts work?',
+    question: 'How do customer dining payments work?',
     answer:
-      'Online guest payments through Razorpay (UPI, Google Pay, Cards, NetBanking) settle directly into your verified restaurant bank account according to standard bank settlement schedules.',
+      'Guests scan the table QR code, place their order, and pay your restaurant directly at the counter using Cash, UPI, or Card. Staff simply mark the bill as paid inside Craviti POS.',
   },
   {
     question: 'Does billing continue if the internet disconnects?',

@@ -21,7 +21,7 @@ const TIMELINE_STEPS = [
   { step: '04', label: 'Kitchen Receives Order', desc: 'Live order & KOT ticket ready', icon: Bell },
   { step: '05', label: 'Chef Prepares', desc: 'Moves smoothly to Served', icon: ChefHat },
   { step: '06', label: 'Billing', desc: 'Discounts & GST calculated', icon: Receipt },
-  { step: '07', label: 'Payment', desc: 'Cash, Card, UPI via Razorpay', icon: CreditCard },
+  { step: '07', label: 'Pay at Counter', desc: 'Cash, UPI, or Card recorded', icon: CreditCard },
   { step: '08', label: 'Analytics Updated', desc: 'Sales, profit & tables refreshed', icon: BarChart3 },
 ];
 

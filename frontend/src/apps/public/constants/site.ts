@@ -5,7 +5,7 @@ export const SITE_CONFIG = {
   legalName: 'Craviti Technologies Private Limited',
   tagline: 'The Operating System for Modern Restaurants',
   description:
-    'Empower your restaurant with frictionless QR code dining, instantaneous contactless ordering, real-time Kitchen Display Systems, unified settlements, and deep business analytics.',
+    'Empower your restaurant with frictionless QR code dining, instantaneous contactless ordering, real-time Kitchen Display Systems, GST-ready counter billing, and deep business analytics.',
   url: 'https://craviti.com',
   ogImage: 'https://craviti.com/og-craviti.png',
   appUrl: env.APP_URL,
@@ -32,7 +32,7 @@ export const SITE_CONFIG = {
   stats: {
     platform: 'Desktop + Cloud',
     offlineMode: 'Offline Ready',
-    payments: 'Razorpay UPI & Cards',
+    payments: 'Cash, UPI & Card Billing',
     support: 'Free Lifetime Software Support',
   },
 };

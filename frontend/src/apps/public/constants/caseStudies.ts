@@ -13,13 +13,13 @@ export const CASE_STUDIES: CaseStudy[] = [
       'Spice Garden Bistro was struggling with 35-minute dining bottlenecks during peak weekend lunch and dinner slots. By introducing Craviti QR dining and synchronized Kitchen Display tickets, they dramatically accelerated table turnover while elevating customer satisfaction.',
     challenges: [
       'Guests waited an average of 14 minutes just to place their initial beverage or appetizer order.',
-      'Servers were overwhelmed handling both order taking and physical bill payment processing.',
+      'Servers were overwhelmed handling both manual order taking and slow paper billing.',
       'Peak weekend table waitlists reached over 45 minutes, resulting in walkaway diner loss.',
     ],
     solutions: [
       'Placed engraved Craviti QR table stands across all 35 dining tables and garden patio booths.',
       'Enabled real-time Kitchen Display screens in the main tandoor section and beverage bar.',
-      'Integrated Razorpay instant checkout for guest-directed self-checkout without waiter delay.',
+      'Streamlined table-to-counter Pay at Counter billing with instant GST-ready receipts.',
     ],
     results: [
       { stat: '+38%', label: 'Increase in Weekend Table Turnovers' },

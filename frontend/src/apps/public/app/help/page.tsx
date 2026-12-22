@@ -57,12 +57,12 @@ const HELP_CATEGORIES = [
   },
   {
     id: 'billing',
-    title: 'Payments & Bank Settlements',
-    desc: 'Razorpay payment gateway setup, test mode connection, and T+1 bank payouts.',
+    title: 'Billing & Receipts',
+    desc: 'GST configuration, service charges, Cash/UPI/Card recording, and PDF receipts.',
     icon: CreditCard,
     articles: [
       'Submitting canceled cheque for bank payout verification',
-      'Testing Razorpay payment gateway in Test Mode',
+      'Recording Cash, UPI, and Card counter payments',
       'Generating deterministic GST tax invoices and PDF receipts',
     ],
   },
@@ -121,7 +121,7 @@ export default function HelpPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by topic, e.g., 'QR code', 'KDS chimes', 'Razorpay settlement'..."
+              placeholder="Search by topic, e.g., 'QR code', 'KDS chimes', 'GST billing'..."
               className="w-full pl-12 pr-4 py-3.5 rounded-2xl bg-white border border-slate-200 text-xs sm:text-sm text-slate-900 shadow-soft focus:outline-hidden focus:border-[#FF6B35]"
             />
           </div>

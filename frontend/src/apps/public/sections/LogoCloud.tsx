@@ -5,7 +5,7 @@ const PLATFORM_PILLARS = [
   { label: 'Desktop POS', icon: Monitor },
   { label: 'Offline Billing', icon: WifiOff },
   { label: 'QR Ordering', icon: QrCode },
-  { label: 'Razorpay Payments', icon: CreditCard },
+  { label: 'GST-Ready Billing', icon: CreditCard },
   { label: 'Cloud Sync', icon: Cloud },
   { label: 'GST-Ready Invoices', icon: ShieldCheck },
 ];

@@ -44,7 +44,6 @@ import {
   fetchRestaurantSettlementsApi,
   fetchRestaurantRefundsApi,
   fetchRestaurantFailedPaymentsApi,
-  fetchRestaurantBankDetailsApi,
   exportRestaurantPaymentsCsvApi,
 } from '../../../shared/services/paymentService';
 
@@ -68,7 +67,6 @@ export const Payments = () => {
   const [settlements, setSettlements] = useState([]);
   const [refunds, setRefunds] = useState([]);
   const [failedPayments, setFailedPayments] = useState([]);
-  const [bankDetails, setBankDetails] = useState(null);
 
   // UI States
   const [loading, setLoading] = useState(true);
@@ -90,7 +88,6 @@ export const Payments = () => {
         settleRes,
         refundsRes,
         failedRes,
-        bankRes,
       ] = await Promise.all([
         fetchRestaurantPaymentsSummaryApi().catch(() => null),
         fetchRestaurantPaymentsApi({
@@ -106,7 +103,6 @@ export const Payments = () => {
         fetchRestaurantSettlementsApi().catch(() => null),
         fetchRestaurantRefundsApi().catch(() => null),
         fetchRestaurantFailedPaymentsApi().catch(() => null),
-        fetchRestaurantBankDetailsApi().catch(() => null),
       ]);
 
       if (sumRes?.success && sumRes?.data) setSummary(sumRes.data);
@@ -116,7 +112,6 @@ export const Payments = () => {
       if (settleRes?.success && settleRes?.data) setSettlements(settleRes.data.settlements || []);
       if (refundsRes?.success && refundsRes?.data) setRefunds(refundsRes.data.refunds || []);
       if (failedRes?.success && failedRes?.data) setFailedPayments(failedRes.data.failedPayments || []);
-      if (bankRes?.success && bankRes?.data) setBankDetails(bankRes.data);
     } catch (err) {
       console.error('Failed to load payments telemetry:', err);
       toast.error('Failed to update payments telemetry.');
@@ -164,7 +159,6 @@ export const Payments = () => {
   const totalCashPayments = summary?.totalCashPayments ?? 0;
   const commission = summary?.commissionBreakdown || { grossSales: 0, platformFee: 699, gst: 126, netSettlement: 0 };
   const timeline = summary?.settlementTimeline || {};
-  const gateway = summary?.gatewayStatus || { provider: 'Razorpay', status: 'Live', webhook: 'Connected', settlement: 'Enabled' };
 
   // Compute Revenue SVG Points
   const revenueSvgPath = useMemo(() => {
@@ -200,14 +194,14 @@ export const Payments = () => {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-xl font-black text-slate-900 tracking-tight font-display">
-              Payments & Settlements
+              Payments & Billing Records
             </h1>
             <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-[#16A34A] text-xs font-bold border border-emerald-200/80">
-              Live Gateway
+              Counter Billing
             </span>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Monitor real-time online UPI, card payments, counter cash collections, and automated bank payouts.
+            Track counter Cash, UPI, and Card payment logs, daily revenue, and receipts.
           </p>
         </div>
 
@@ -232,15 +226,6 @@ export const Payments = () => {
           >
             {exporting ? 'Exporting...' : 'Export CSV'}
           </Button>
-
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={() => navigate(restaurantPath('/profile'))}
-            leftIcon={FiCreditCard}
-          >
-            Bank Settings
-          </Button>
         </div>
       </div>
 
@@ -251,7 +236,7 @@ export const Payments = () => {
           <div>
             <h3 className="text-sm font-bold text-amber-900">No payments yet</h3>
             <p className="text-xs text-amber-700 mt-0.5">
-              Once customers start paying online or cash orders are completed, your payment history, commission statements, and automatic settlements will appear here.
+              Once orders are marked as paid at the counter (Cash, UPI, or Card), your payment records and revenue summaries will appear here.
             </p>
           </div>
         </div>
@@ -871,113 +856,6 @@ export const Payments = () => {
               ))}
             </div>
           )}
-        </Card>
-      </div>
-
-      {/* 11, 12. Bank Details Card & Gateway Status */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Bank Details Card */}
-        <Card className="p-5 bg-white border border-slate-100 space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                <MdOutlineAccountBalance className="w-4 h-4 text-emerald-600" />
-                Settlement Bank Account
-              </h2>
-              <p className="text-xs text-slate-400">Primary account receiving automated daily payouts</p>
-            </div>
-            <Button
-              size="sm"
-              variant="secondary"
-              leftIcon={FiEdit2}
-              onClick={() => navigate(restaurantPath('/profile'))}
-            >
-              Update Bank Details
-            </Button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 p-4 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-            <div>
-              <span className="text-[10px] text-slate-400 uppercase font-bold">Bank Name</span>
-              <p className="font-extrabold text-slate-900 mt-0.5">{bankDetails?.bankName || 'HDFC Bank'}</p>
-            </div>
-
-            <div>
-              <span className="text-[10px] text-slate-400 uppercase font-bold">Account Holder</span>
-              <p className="font-bold text-slate-800 mt-0.5">{bankDetails?.accountHolder || restaurant?.restaurantName || 'Account Holder'}</p>
-            </div>
-
-            <div>
-              <span className="text-[10px] text-slate-400 uppercase font-bold">Account Number</span>
-              <p className="font-mono font-bold text-slate-900 mt-0.5">{bankDetails?.accountNumberMasked || '•••• •••• 9214'}</p>
-            </div>
-
-            <div>
-              <span className="text-[10px] text-slate-400 uppercase font-bold">IFSC Code</span>
-              <p className="font-mono font-bold text-slate-900 mt-0.5">{bankDetails?.ifsc || 'HDFC0001234'}</p>
-            </div>
-
-            <div>
-              <span className="text-[10px] text-slate-400 uppercase font-bold">UPI ID</span>
-              <p className="font-mono font-medium text-slate-700 mt-0.5">{bankDetails?.upiId || 'restaurant@okaxis'}</p>
-            </div>
-
-            <div>
-              <span className="text-[10px] text-slate-400 uppercase font-bold">Verification Status</span>
-              <p className="mt-0.5">
-                <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-[#16A34A] text-[10px] font-bold border border-emerald-200">
-                  {bankDetails?.verificationStatus || 'Active'}
-                </span>
-              </p>
-            </div>
-          </div>
-        </Card>
-
-        {/* Gateway Status Card */}
-        <Card className="p-5 bg-white border border-slate-100 space-y-4">
-          <div>
-            <h2 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-              <FiShield className="w-4 h-4 text-emerald-600" />
-              Payment Gateway Telemetry
-            </h2>
-            <p className="text-xs text-slate-400">Razorpay Direct Merchant credentials and connection status</p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 p-4 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-            <div>
-              <span className="text-[10px] text-slate-400 uppercase font-bold">Gateway Provider</span>
-              <p className="font-extrabold text-slate-900 mt-0.5">{gateway.provider || 'Razorpay'}</p>
-            </div>
-
-            <div>
-              <span className="text-[10px] text-slate-400 uppercase font-bold">Integration Status</span>
-              <p className="mt-0.5 flex items-center gap-1.5 text-emerald-600 font-bold">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                {gateway.status || 'Live'}
-              </p>
-            </div>
-
-            <div>
-              <span className="text-[10px] text-slate-400 uppercase font-bold">Webhook Handlers</span>
-              <p className="font-bold text-emerald-600 mt-0.5 flex items-center gap-1">
-                <FiCheckCircle className="w-3 h-3 text-emerald-600" />
-                {gateway.webhook || 'Connected'}
-              </p>
-            </div>
-
-            <div>
-              <span className="text-[10px] text-slate-400 uppercase font-bold">Payouts</span>
-              <p className="font-bold text-emerald-600 mt-0.5 flex items-center gap-1">
-                <FiCheckCircle className="w-3 h-3 text-emerald-600" />
-                {gateway.settlement || 'Enabled'}
-              </p>
-            </div>
-
-            <div className="col-span-2 pt-2 border-t border-slate-200/60 flex justify-between items-center text-[11px] text-slate-400">
-              <span>Last Gateway Telemetry Ping</span>
-              <span className="font-medium text-slate-600">{gateway.lastSync || '2 minutes ago'}</span>
-            </div>
-          </div>
         </Card>
       </div>
     </div>

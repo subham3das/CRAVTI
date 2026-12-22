@@ -9,24 +9,24 @@ const restaurantSchema = new mongoose.Schema(
       trim: true,
     },
     logo: {
-      url: {
-        type: String,
-        default: '',
-      },
-      public_id: {
-        type: String,
-        default: '',
-      },
+      url: { type: String, default: '' },
+      secure_url: { type: String, default: '' },
+      public_id: { type: String, default: '' },
+      format: { type: String, default: '' },
+      width: { type: Number, default: null },
+      height: { type: Number, default: null },
+      resource_type: { type: String, default: 'image' },
+      folder: { type: String, default: '' },
     },
     coverImage: {
-      url: {
-        type: String,
-        default: '',
-      },
-      public_id: {
-        type: String,
-        default: '',
-      },
+      url: { type: String, default: '' },
+      secure_url: { type: String, default: '' },
+      public_id: { type: String, default: '' },
+      format: { type: String, default: '' },
+      width: { type: Number, default: null },
+      height: { type: Number, default: null },
+      resource_type: { type: String, default: 'image' },
+      folder: { type: String, default: '' },
     },
     description: {
       type: String,

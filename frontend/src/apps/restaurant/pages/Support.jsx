@@ -413,7 +413,7 @@ export const Support = () => {
                 How can we help your restaurant today?
               </h2>
               <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed font-medium">
-                Search step-by-step solutions for QR ordering, water bottle requests, POS billing, printer setup, and Razorpay settlements.
+                Search step-by-step solutions for QR ordering, water bottle requests, POS billing, printer setup, and GST billing.
               </p>
 
               {/* Search Input */}

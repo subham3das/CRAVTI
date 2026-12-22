@@ -40,7 +40,7 @@ export const FeatureGrid = () => {
           badge="Platform Features"
           title="Everything You Need to Run"
           titleHighlight="Your Restaurant Smoothly"
-          subtitle="POS Billing, Desktop POS, Offline Billing, QR Ordering, Live Orders, Kitchen Management, Razorpay Payments, Analytics, Cloud Dashboard, and Multi-user Access."
+          subtitle="POS Billing, Desktop POS, Offline Billing, QR Ordering, Live Orders, Kitchen Management, Counter Billing, Analytics, Cloud Dashboard, and Multi-user Access."
         />
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

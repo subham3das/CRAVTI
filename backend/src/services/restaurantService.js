@@ -1,8 +1,9 @@
 import { Restaurant } from '../models/Restaurant.js';
 import { RestaurantUser } from '../models/RestaurantUser.js';
 import { Subscription } from '../models/Subscription.js';
-import { uploadImageToCloudinary } from './cloudinaryService.js';
+import { uploadImageToCloudinary, deleteImageFromCloudinary } from './cloudinaryService.js';
 import { calculateProfileCompletion } from '../utils/profileCalculator.js';
+import { normalizeImage } from '../utils/imageUtils.js';
 
 export const createOnboardingRestaurant = async (userId, data, logoFile) => {
   // Check if restaurant already exists for this owner
@@ -13,10 +14,14 @@ export const createOnboardingRestaurant = async (userId, data, logoFile) => {
     throw error;
   }
 
-  let logoData = { url: '', public_id: '' };
+  let logoData = normalizeImage(null);
+  let newlyUploadedLogo = null;
   if (logoFile) {
     const uploaded = await uploadImageToCloudinary(logoFile, 'craviti/logos');
-    if (uploaded) logoData = uploaded;
+    if (uploaded) {
+      newlyUploadedLogo = uploaded;
+      logoData = normalizeImage(uploaded);
+    }
   }
 
   // Generate slug from restaurant name
@@ -58,7 +63,14 @@ export const createOnboardingRestaurant = async (userId, data, logoFile) => {
   });
 
   restaurant.profileCompletionPercentage = calculateProfileCompletion(restaurant);
-  await restaurant.save();
+  try {
+    await restaurant.save();
+  } catch (saveErr) {
+    if (newlyUploadedLogo?.public_id) {
+      await deleteImageFromCloudinary(newlyUploadedLogo.public_id, newlyUploadedLogo.resource_type);
+    }
+    throw saveErr;
+  }
 
   // Attach restaurantId to user
   await RestaurantUser.findByIdAndUpdate(userId, { restaurantId: restaurant._id });
@@ -110,12 +122,25 @@ export const updateProfileService = async (userId, updatePayload, coverFile) => 
     throw error;
   }
 
-  // Handle Cover Image upload if provided
+  // Handle Cover Image replace/delete safely (upload new -> save DB -> delete old)
+  const oldCoverPublicId = restaurant.coverImage?.public_id || '';
+  const oldCoverResourceType = restaurant.coverImage?.resource_type || 'image';
+  let newlyUploadedCover = null;
+  let shouldDeleteOldCover = false;
+
   if (coverFile) {
     const uploadedCover = await uploadImageToCloudinary(coverFile, 'craviti/covers');
     if (uploadedCover) {
-      restaurant.coverImage = uploadedCover;
+      newlyUploadedCover = uploadedCover;
+      restaurant.coverImage = normalizeImage(uploadedCover);
+      shouldDeleteOldCover = Boolean(oldCoverPublicId);
     }
+  } else if (
+    updatePayload.removeCoverImage === 'true' ||
+    updatePayload.removeCoverImage === true
+  ) {
+    restaurant.coverImage = normalizeImage(null);
+    shouldDeleteOldCover = Boolean(oldCoverPublicId);
   }
 
   // Basic Details
@@ -194,7 +219,18 @@ export const updateProfileService = async (userId, updatePayload, coverFile) => 
   }
 
   restaurant.profileCompletionPercentage = calculateProfileCompletion(restaurant);
-  await restaurant.save();
+  try {
+    await restaurant.save();
+  } catch (saveErr) {
+    if (newlyUploadedCover?.public_id) {
+      await deleteImageFromCloudinary(newlyUploadedCover.public_id, newlyUploadedCover.resource_type);
+    }
+    throw saveErr;
+  }
+
+  if (shouldDeleteOldCover && oldCoverPublicId) {
+    await deleteImageFromCloudinary(oldCoverPublicId, oldCoverResourceType);
+  }
 
   return restaurant;
 };

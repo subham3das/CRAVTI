@@ -5,12 +5,10 @@ import { Card } from '../components/Card';
 import { Button } from '../components/Button';
 import { Loader } from '../../../shared/components/Loader';
 import { useSettings } from '../context/SettingsContext';
-import { SettlementSettings } from '../components/SettlementSettings';
 import { OfflineSettingsSection } from '../components/offline/OfflineSettingsSection';
 import { isDesktopApp } from '../../../offline';
 import { playNewOrderSound, playOrderChime, setStoredNotificationVolume } from '../utils/soundNotification';
 import { formatCurrency } from '../../../shared/utils/formatters';
-import { fetchGatewayStatusApi, testGatewayConnectionApi } from '../../../shared/services/paymentService';
 import { calculateRestaurantBillApi } from '../services/settingsService';
 import {
   FiSettings,
@@ -42,7 +40,6 @@ const RestaurantLocationSettings = lazy(() =>
 const SECTIONS = [
   { key: 'general', label: 'General', icon: MdOutlineStorefront },
   { key: 'location', label: 'Restaurant Location', icon: FiMapPin },
-  { key: 'settlement', label: 'Settlement & Bank Details', icon: FiShield },
   { key: 'business_hours', label: 'Business Hours', icon: FiClock },
   { key: 'operations', label: 'Operations & Rules', icon: FiActivity },
   { key: 'taxes', label: 'Taxes & Charges', icon: FiPercent },
@@ -116,13 +113,7 @@ export const Settings = () => {
     // Payments
     payments: {
       cashEnabled: true,
-      onlineEnabled: true,
-      razorpay: {
-        provider: 'razorpay',
-        apiStatus: 'disabled',
-        webhookStatus: 'disabled',
-        keyId: '',
-      },
+      onlineEnabled: false,
     },
     // Receipt
     receiptPrefix: 'CRV',
@@ -135,37 +126,6 @@ export const Settings = () => {
 
   // Keep track of unsaved changes
   const [isDirty, setIsDirty] = useState(false);
-
-  // Gateway status & diagnostics state
-  const [gatewayStatus, setGatewayStatus] = useState(null);
-  const [testingGateway, setTestingGateway] = useState(false);
-
-  useEffect(() => {
-    if (activeTab === 'payments') {
-      fetchGatewayStatusApi()
-        .then((res) => {
-          if (res?.data) setGatewayStatus(res.data);
-        })
-        .catch(() => {});
-    }
-  }, [activeTab]);
-
-  const handleTestGatewayConnection = async () => {
-    try {
-      setTestingGateway(true);
-      const res = await testGatewayConnectionApi();
-      if (res?.success) {
-        toast.success(res.message || 'Razorpay Gateway is connected and operational!');
-        if (res.data) setGatewayStatus(res.data);
-      } else {
-        toast.error(res?.message || 'Gateway connection test failed');
-      }
-    } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to connect to Razorpay');
-    } finally {
-      setTestingGateway(false);
-    }
-  };
 
   // Sync loaded settings into form
   useEffect(() => {
@@ -209,13 +169,7 @@ export const Settings = () => {
         serviceChargeValue: settings.serviceChargeValue || 0,
         payments: {
           cashEnabled: settings.payments?.cashEnabled !== false,
-          onlineEnabled: settings.payments?.onlineEnabled !== false,
-          razorpay: {
-            provider: 'razorpay',
-            apiStatus: settings.payments?.razorpay?.apiStatus || 'disabled',
-            webhookStatus: settings.payments?.razorpay?.webhookStatus || 'disabled',
-            keyId: settings.payments?.razorpay?.keyId || '',
-          },
+          onlineEnabled: false,
         },
         receiptPrefix: settings.receiptPrefix || 'CRV',
         receiptFooter: settings.receiptFooter || 'Thank you for dining with us. Please visit again!',
@@ -347,7 +301,7 @@ export const Settings = () => {
         title="Restaurant Settings"
         description="Configure operational rules, business schedule, dynamic taxes, receipt snapshots, and payment options."
         actions={
-          activeTab !== 'settlement' && activeTab !== 'offline' && activeTab !== 'location' && (
+          activeTab !== 'offline' && activeTab !== 'location' && (
             <div className="flex items-center gap-3">
               {isDirty && (
                 <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1 rounded-full animate-pulse">
@@ -412,10 +366,7 @@ export const Settings = () => {
         })}
       </div>
 
-      {/* ========================================================================= */}
-      {/* 0. SETTLEMENT & BANK DETAILS (PHASE 4.1) */}
-      {/* ========================================================================= */}
-      {activeTab === 'settlement' && <SettlementSettings />}
+      {/* Offline settings (Desktop App only) */}
 
       {/* ========================================================================= */}
       {/* 0.5 RESTAURANT LOCATION & QR GEOFENCING (LAZY-LOADED) */}
@@ -894,102 +845,29 @@ export const Settings = () => {
       {/* ========================================================================= */}
       {activeTab === 'payments' && (
         <div className="space-y-6">
-          <Card title="Accepted Payment Methods" subtitle="Configure which payment channels customers can use">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between p-4 rounded-xl border border-slate-100 bg-slate-50">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold text-sm">
-                    💵
+          <Card
+            title="Accepted Counter Payment Methods"
+            subtitle="Customers pay directly at the counter. Record payments in Cash, UPI, or Card."
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {[
+                { label: 'Cash', desc: 'Collected at the restaurant counter', badge: '💵' },
+                { label: 'UPI', desc: 'Direct to restaurant UPI / counter QR', badge: '📱' },
+                { label: 'Card', desc: 'Collected via restaurant POS terminal', badge: '💳' },
+              ].map((m) => (
+                <div
+                  key={m.label}
+                  className="p-4 rounded-xl border border-slate-100 bg-slate-50 flex items-center gap-3"
+                >
+                  <div className="w-10 h-10 rounded-xl bg-white border border-slate-200 flex items-center justify-center text-base shrink-0">
+                    {m.badge}
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-slate-900">Cash on Counter</h4>
-                    <p className="text-[11px] text-slate-500">
-                      Customer settles bill with restaurant cashier in cash
-                    </p>
+                    <h4 className="text-xs font-bold text-slate-900">{m.label}</h4>
+                    <p className="text-[11px] text-slate-500">{m.desc}</p>
                   </div>
                 </div>
-                <input
-                  type="checkbox"
-                  checked={formData.payments.cashEnabled}
-                  onChange={(e) => handleChange('payments.cashEnabled', e.target.checked)}
-                  className="w-5 h-5 text-[#16A34A] rounded focus:ring-[#16A34A]"
-                />
-              </div>
-
-              <div className="flex items-center justify-between p-4 rounded-xl border border-slate-100 bg-slate-50">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold text-sm">
-                    💳
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-900">Online Payments</h4>
-                    <p className="text-[11px] text-slate-500">
-                      Instant online checkout via UPI, Cards, and Net Banking
-                    </p>
-                  </div>
-                </div>
-                <input
-                  type="checkbox"
-                  checked={formData.payments.onlineEnabled}
-                  onChange={(e) => handleChange('payments.onlineEnabled', e.target.checked)}
-                  className="w-5 h-5 text-[#16A34A] rounded focus:ring-[#16A34A]"
-                />
-              </div>
-            </div>
-          </Card>
-
-          <Card title="Payment Gateway Diagnostics (Razorpay)" subtitle="Live payment gateway configuration and test connection">
-            <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h4 className="text-xs font-bold text-slate-900">Provider: Razorpay Standard</h4>
-                  <p className="text-[11px] text-slate-500">UPI, Cards, NetBanking, Wallets</p>
-                </div>
-                <span
-                  className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
-                    gatewayStatus?.status === 'configured' || gatewayStatus?.status === 'connected'
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-amber-100 text-amber-800'
-                  }`}
-                >
-                  {gatewayStatus?.status === 'configured' || gatewayStatus?.status === 'connected'
-                    ? 'Connected'
-                    : 'Setup Required'}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-200">
-                <div>
-                  <span className="text-[11px] text-slate-400 block font-semibold">Environment</span>
-                  <span className="text-xs font-bold text-slate-700 uppercase">
-                    {gatewayStatus?.environment || 'Test Mode'}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[11px] text-slate-400 block font-semibold">Merchant Key</span>
-                  <span className="text-xs font-mono font-bold text-slate-700">
-                    {gatewayStatus?.keyIdMasked || 'rzp_test_••••••••'}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[11px] text-slate-400 block font-semibold">Webhook Status</span>
-                  <span className="text-xs font-bold text-emerald-600">Connected</span>
-                </div>
-              </div>
-
-              <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-slate-200">
-                <span className="text-[11px] text-slate-500">
-                  Verify API secret HMAC signature and connection to Razorpay servers.
-                </span>
-                <button
-                  type="button"
-                  onClick={handleTestGatewayConnection}
-                  disabled={testingGateway}
-                  className="px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer active:scale-98 transition-all disabled:opacity-50"
-                >
-                  {testingGateway ? 'Testing Connection...' : 'Test Connection'}
-                </button>
-              </div>
+              ))}
             </div>
           </Card>
         </div>

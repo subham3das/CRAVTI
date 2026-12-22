@@ -11,7 +11,7 @@ const AVAILABLE_TODAY = [
   'Reports & Analytics',
   'Cloud Dashboard',
   'Multi-user Management',
-  'Razorpay Payments',
+  'GST-Ready Counter Billing',
 ];
 
 const ROLLING_OUT = [

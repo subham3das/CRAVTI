@@ -30,8 +30,9 @@ export const getImageUrl = (image, placeholder = '') => {
   if (typeof image === 'string') {
     raw = image.trim();
   } else if (typeof image === 'object') {
-    if (image.url && typeof image.url === 'string') {
-      raw = image.url.trim();
+    const candidate = image.secure_url || image.url;
+    if (candidate && typeof candidate === 'string') {
+      raw = candidate.trim();
     } else {
       raw = safeString(image).trim();
     }

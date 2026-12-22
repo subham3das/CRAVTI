@@ -91,7 +91,7 @@ export default function ContactPage() {
             <span className="text-[#FF6B35]">Restaurant Growth</span>
           </h1>
           <p className="text-sm sm:text-base text-slate-600 font-normal">
-            Have questions about our contactless QR system, Kitchen Display terminals, or direct Razorpay settlements? Our team replies within 15 minutes.
+            Have questions about our contactless QR system, Kitchen Display terminals, or GST-ready counter billing? Our team replies within 15 minutes.
           </p>
         </div>
 
@@ -159,7 +159,7 @@ export default function ContactPage() {
               </span>
               <h4 className="text-base font-bold font-display">Already Registered?</h4>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Log into your existing restaurant dashboard to manage live orders, menu items, or view settlement records.
+                Log into your existing restaurant dashboard to manage live orders, menu items, or view billing records.
               </p>
               <div className="pt-2">
                 <Link

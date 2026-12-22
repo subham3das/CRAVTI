@@ -63,29 +63,29 @@ Visual cues alone are insufficient in noisy commercial kitchens with ventilation
     `,
   },
   {
-    slug: 'restaurant-cash-flow-bank-settlement-guide',
-    title: 'Mastering Restaurant Cash Flow: Instant Payouts, T+1 Settlements, and Fraud Prevention',
+    slug: 'restaurant-cash-flow-billing-guide',
+    title: 'Mastering Restaurant Cash Flow: Fast Counter Billing and GST Compliance',
     summary:
-      'A practical guide for restaurant owners on navigating digital payment gateways, eliminating chargeback risks, and automating daily reconciliation.',
+      'A practical guide for restaurant owners on streamlining counter billing, tracking Cash/UPI/Card collections, and automating daily reconciliation.',
     category: 'Finance',
     readTime: '7 min read',
     date: 'February 26, 2026',
     author: {
       name: 'Rohan Sen',
-      role: 'Fintech & Settlement Architect',
+      role: 'Billing & Operations Architect',
       avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
     },
     coverImage: 'https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=1200&auto=format&fit=crop&q=80',
     content: `
 # Healthy Cash Flow is the Lifeblood of Hospitality
 
-Unlike software companies with recurring predictable retainers, restaurants operate on intense daily liquidity requirements: fresh produce procurement at 5:00 AM, vendor settlements, daily wages, and rent.
+Unlike software companies with recurring predictable retainers, restaurants operate on intense daily liquidity requirements: fresh produce procurement at 5:00 AM, vendor payments, daily wages, and rent.
 
 ## The Problem with Traditional POS Aggregators
 Many legacy aggregators hold merchant funds for 7 to 14 days, charging opaque "convenience" and "technology" deductions that erode razor-thin restaurant margins.
 
-## The Craviti Direct Settlement Architecture
-Craviti partners directly with certified payment gateways like Razorpay to ensure payments flow directly from diner UPI or cards into the restaurant's verified bank account on an automated T+1 morning schedule.
+## The Craviti Direct Counter Billing Flow
+With Craviti, guests pay directly at your counter (Cash, UPI, or Card) so funds stay directly with your restaurant while staff track every bill, GST breakdown, and daily report in real time.
     `,
   },
 ];

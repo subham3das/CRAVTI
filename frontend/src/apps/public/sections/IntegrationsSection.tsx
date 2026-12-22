@@ -4,7 +4,7 @@ import { CheckCircle2, Clock, Sparkles } from 'lucide-react';
 import { cn } from '../lib/utils';
 
 const INTEGRATIONS = [
-  { name: 'Razorpay Payments', status: 'Available' as const },
+  { name: 'Counter Billing (Cash/UPI/Card)', status: 'Available' as const },
   { name: 'Swiggy', status: 'Launching Soon' as const },
   { name: 'Zomato', status: 'Launching Soon' as const },
   { name: 'WhatsApp', status: 'Coming Soon' as const },

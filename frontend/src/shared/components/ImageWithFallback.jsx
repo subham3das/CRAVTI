@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { FiImage, FiUser } from 'react-icons/fi';
 import { MdOutlineRestaurant, MdQrCode2 } from 'react-icons/md';
 import { getImageUrl } from '../utils/image';
@@ -19,6 +19,12 @@ export const ImageWithFallback = ({
   const [hasError, setHasError] = useState(false);
 
   const resolvedSrc = getImageUrl(src);
+
+  // Reset error state whenever src changes so newly uploaded images render immediately
+  useEffect(() => {
+    setHasError(false);
+  }, [resolvedSrc]);
+
   const isInvalidSrc = !resolvedSrc || resolvedSrc === '' || resolvedSrc.includes('undefined') || resolvedSrc.includes('null');
 
   if (hasError || isInvalidSrc) {

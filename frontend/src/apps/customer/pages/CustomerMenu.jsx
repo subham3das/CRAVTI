@@ -511,7 +511,7 @@ const CustomerMenuContent = () => {
   const previewTax = billPreview?.gstAmount ?? 0;
   const previewGrandTotal = billPreview?.grandTotal ?? grandTotal;
 
-  // Order Placement (Pay at Counter — customer online payment disabled)
+  // Order Placement (Pay at Counter)
   const handlePlaceOrder = async ({ customerName, customerPhone } = {}) => {
     if (isSubmittingRef.current || isPlacingOrder) return;
     if (geofence.isPaused) {

@@ -28,7 +28,6 @@ import {
   FiStar,
   FiSquare,
   FiActivity,
-  FiShield,
   FiRefreshCw,
 } from 'react-icons/fi';
 import { MdQrCode2, MdOutlineDinnerDining } from 'react-icons/md';
@@ -174,7 +173,6 @@ export const Dashboard = () => {
   const menu = dashboardData?.menu;
   const tables = dashboardData?.tables;
   const profile = dashboardData?.profile;
-  const settlement = dashboardData?.settlement;
   const recentOrders = dashboardData?.recentOrders || [];
   const popularItems = dashboardData?.popularItems || [];
   const hourlyTraffic = dashboardData?.hourlyTraffic || [];
@@ -275,131 +273,7 @@ export const Dashboard = () => {
 
   return (
     <div className="space-y-6">
-      {/* Settlement Verification Status Card (Phase 4.1 Live DB Integration) */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-        <div className="flex items-start gap-4">
-          <div
-            className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${
-              settlement?.status === 'approved'
-                ? 'bg-emerald-50 text-emerald-600 border-emerald-100'
-                : settlement?.status === 'submitted' || settlement?.status === 'under_review'
-                ? 'bg-blue-50 text-blue-600 border-blue-100'
-                : settlement?.status === 'changes_requested'
-                ? 'bg-amber-50 text-amber-600 border-amber-100'
-                : settlement?.status === 'rejected'
-                ? 'bg-rose-50 text-rose-600 border-rose-100'
-                : 'bg-slate-50 text-slate-500 border-slate-200'
-            }`}
-          >
-            <FiShield className="w-5 h-5" />
-          </div>
-
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h3 className="text-sm font-bold text-slate-900">Settlement Verification</h3>
-              <span
-                className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider ${
-                  settlement?.status === 'approved'
-                    ? 'bg-emerald-100 text-emerald-800'
-                    : settlement?.status === 'submitted' || settlement?.status === 'under_review'
-                    ? 'bg-blue-100 text-blue-800'
-                    : settlement?.status === 'changes_requested'
-                    ? 'bg-amber-100 text-amber-800'
-                    : settlement?.status === 'rejected'
-                    ? 'bg-rose-100 text-rose-800'
-                    : 'bg-slate-100 text-slate-700'
-                }`}
-              >
-                {settlement?.status === 'approved' && 'Approved & Active'}
-                {(settlement?.status === 'submitted' || settlement?.status === 'under_review') &&
-                  `Under Review (v${settlement?.version || 1})`}
-                {settlement?.status === 'changes_requested' && 'Changes Requested'}
-                {settlement?.status === 'rejected' && 'Rejected'}
-                {(!settlement?.status || settlement?.status === 'draft') && 'Draft / Incomplete'}
-              </span>
-            </div>
-
-            <p className="text-xs text-slate-500">
-              {settlement?.status === 'approved' &&
-                'Daily order revenues settle automatically into your verified merchant account.'}
-              {(settlement?.status === 'submitted' || settlement?.status === 'under_review') &&
-                'Your settlement documents are being verified by compliance officers. Turnaround 24-48 hrs.'}
-              {settlement?.status === 'changes_requested' &&
-                'Compliance requested revisions. Click below to inspect admin notes and resubmit.'}
-              {settlement?.status === 'rejected' &&
-                'Bank verification was not approved. Review reasons and submit corrected documents.'}
-              {(!settlement?.status || settlement?.status === 'draft') &&
-                'Connect your bank account and upload cancelled cheque to activate payouts.'}
-            </p>
-
-            {/* Live Bank Metadata */}
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-1 text-[11px] text-slate-400">
-              {settlement?.bankName && (
-                <span>
-                  Bank: <strong className="text-slate-600 font-medium">{settlement.bankName}</strong>{' '}
-                  {settlement.accountNumberMasked}
-                </span>
-              )}
-              {settlement?.submittedAt && (
-                <span>
-                  Submitted:{' '}
-                  <strong className="text-slate-600 font-medium">
-                    {new Date(settlement.submittedAt).toLocaleDateString()}
-                  </strong>
-                </span>
-              )}
-              {settlement?.approvedAt && (
-                <span>
-                  Approved:{' '}
-                  <strong className="text-slate-600 font-medium">
-                    {new Date(settlement.approvedAt).toLocaleDateString()}
-                  </strong>
-                </span>
-              )}
-              {settlement?.approvedByName && (
-                <span>
-                  Officer:{' '}
-                  <strong className="text-slate-600 font-medium">{settlement.approvedByName}</strong>
-                </span>
-              )}
-              {settlement?.updatedAt && (
-                <span>
-                  Updated:{' '}
-                  <strong className="text-slate-600 font-medium">
-                    {new Date(settlement.updatedAt).toLocaleDateString()}
-                  </strong>
-                </span>
-              )}
-            </div>
-
-            {/* Reason callout if changes requested or rejected */}
-            {(settlement?.changeRequestReason || settlement?.rejectionReason) && (
-              <div className="mt-2 p-2.5 rounded-xl bg-amber-50/80 border border-amber-200 text-xs text-amber-900 font-medium">
-                <strong>Reason:</strong> {settlement.changeRequestReason || settlement.rejectionReason}
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="shrink-0 pt-2 lg:pt-0">
-          <Button
-            size="sm"
-            variant={settlement?.status === 'approved' ? 'outline' : 'primary'}
-            rightIcon={FiArrowRight}
-            onClick={() => navigate(restaurantPath('/settings?tab=settlement'))}
-            className={settlement?.status === 'approved' ? '' : 'bg-[#16A34A] hover:bg-[#15803D] text-white'}
-          >
-            {settlement?.status === 'approved' && 'View Bank Details'}
-            {(settlement?.status === 'submitted' || settlement?.status === 'under_review') &&
-              'View Status'}
-            {settlement?.status === 'changes_requested' && 'Make Corrections'}
-            {settlement?.status === 'rejected' && 'Review & Re-apply'}
-            {(!settlement?.status || settlement?.status === 'draft') && 'Setup Bank Account'}
-          </Button>
-        </div>
-      </div>
-
-      {/* Payment Activation Banner (Dynamic Profile Completion) */}
+      {/* Restaurant Profile Completion Banner */}
       {!isPaymentEnabled && (
         <div className="bg-white rounded-xl border border-amber-200 p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start sm:items-center gap-3">
@@ -408,9 +282,12 @@ export const Dashboard = () => {
             </div>
             <div>
               <h4 className="text-sm font-semibold text-slate-900">
-                Complete your profile to enable online payments.
+                Complete your restaurant profile
               </h4>
-              <div className="flex items-center gap-3 mt-1">
+              <p className="text-xs text-slate-500 mt-0.5">
+                Add your banner, description, cuisine, menu, operating hours, and other details to improve your restaurant&apos;s customer experience.
+              </p>
+              <div className="flex items-center gap-3 mt-1.5">
                 <span className="text-xs text-slate-500">
                   Profile completion: <strong className="text-slate-700">{completionPercentage}%</strong>
                   {profile?.missing?.length > 0 && (
@@ -435,7 +312,7 @@ export const Dashboard = () => {
             onClick={() => navigate(restaurantPath('/profile'))}
             className="shrink-0 self-start sm:self-auto"
           >
-            Complete Profile
+            Complete Setup
           </Button>
         </div>
       )}

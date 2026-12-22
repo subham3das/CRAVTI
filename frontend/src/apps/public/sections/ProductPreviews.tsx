@@ -21,7 +21,7 @@ const PRODUCT_TABS: Array<{ id: MockupVariant; label: string; icon: React.Elemen
   { id: 'offline-billing', label: 'Offline Billing', icon: WifiOff },
   { id: 'qr-ordering', label: 'QR Ordering (Mobile)', icon: Smartphone },
   { id: 'kitchen-workflow', label: 'Kitchen Ticket (KOT)', icon: ChefHat },
-  { id: 'razorpay-payments', label: 'Billing & Razorpay', icon: CreditCard },
+  { id: 'counter-billing', label: 'Counter Billing', icon: CreditCard },
   { id: 'reports-analytics', label: 'Reports & Analytics', icon: BarChart3 },
 ];
 
@@ -44,7 +44,7 @@ export const ProductPreviews = () => {
             <span className="text-[#FF6B35]">Every Screen</span>
           </h2>
           <p className="text-sm sm:text-base text-slate-400 font-normal">
-            Switch between Desktop POS, Offline Billing, Mobile QR Menu, 80mm Kitchen Slips, Razorpay Billing, and Analytics.
+            Switch between Desktop POS, Offline Billing, Mobile QR Menu, 80mm Kitchen Slips, Counter Billing, and Analytics.
           </p>
         </div>
 
