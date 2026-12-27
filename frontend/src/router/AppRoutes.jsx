@@ -4,6 +4,7 @@ import { DashboardLayout } from '../apps/restaurant/layouts/DashboardLayout';
 import { ProtectedRoute } from '../apps/restaurant/components/ProtectedRoute';
 import { Loader } from '../shared/components/Loader';
 import { isDesktopApp } from '../offline';
+import { restaurantPath } from '../shared/utils/appPaths';
 
 // Lazy-loaded Restaurant & Customer route components
 const Dashboard = lazy(() => import('../apps/restaurant/pages/Dashboard').then((m) => ({ default: m.Dashboard })));
@@ -15,15 +16,13 @@ const Menu = lazy(() => import('../apps/restaurant/pages/Menu').then((m) => ({ d
 const Categories = lazy(() => import('../apps/restaurant/pages/Categories').then((m) => ({ default: m.Categories })));
 const Tables = lazy(() => import('../apps/restaurant/pages/Tables').then((m) => ({ default: m.Tables })));
 const QRCodes = lazy(() => import('../apps/restaurant/pages/QRCodes').then((m) => ({ default: m.QRCodes })));
-const Payments = lazy(() => import('../apps/restaurant/pages/Payments').then((m) => ({ default: m.Payments })));
-const Analytics = lazy(() => import('../apps/restaurant/pages/Analytics').then((m) => ({ default: m.Analytics })));
+const Reports = lazy(() => import('../apps/restaurant/pages/Reports').then((m) => ({ default: m.Reports })));
 const RestaurantProfile = lazy(() =>
   import('../apps/restaurant/pages/RestaurantProfile').then((m) => ({ default: m.RestaurantProfile }))
 );
 const Settings = lazy(() => import('../apps/restaurant/pages/Settings').then((m) => ({ default: m.Settings })));
 const Subscription = lazy(() => import('../apps/restaurant/pages/Subscription').then((m) => ({ default: m.Subscription })));
 const Support = lazy(() => import('../apps/restaurant/pages/Support').then((m) => ({ default: m.Support })));
-const Finance = lazy(() => import('../apps/restaurant/pages/Finance').then((m) => ({ default: m.Finance })));
 const Login = lazy(() => import('../apps/restaurant/pages/Login').then((m) => ({ default: m.Login })));
 const Signup = lazy(() => import('../apps/restaurant/pages/Signup').then((m) => ({ default: m.Signup })));
 const Onboarding = lazy(() => import('../apps/restaurant/pages/Onboarding').then((m) => ({ default: m.Onboarding })));
@@ -59,11 +58,12 @@ const renderRestaurantChildRoutes = () => (
     <Route path="categories" element={<Categories />} />
     <Route path="tables" element={<Tables />} />
     <Route path="qr-codes" element={<QRCodes />} />
-    <Route path="payments" element={<Payments />} />
-    <Route path="analytics" element={<Analytics />} />
+    <Route path="reports" element={<Reports />} />
+    <Route path="payments" element={<Navigate to={restaurantPath('/reports?tab=finance')} replace />} />
+    <Route path="finance" element={<Navigate to={restaurantPath('/reports?tab=finance')} replace />} />
+    <Route path="analytics" element={<Navigate to={restaurantPath('/reports?tab=analytics')} replace />} />
     <Route path="profile" element={<RestaurantProfile />} />
     <Route path="settings" element={<Settings />} />
-    <Route path="finance" element={<Finance />} />
     <Route path="subscription" element={<Subscription />} />
     <Route path="support" element={<Support />} />
   </>

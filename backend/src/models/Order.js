@@ -184,6 +184,7 @@ const orderSchema = new mongoose.Schema(
     sessionId: {
       type: String,
       default: '',
+      index: true,
     },
     orderNumber: {
       type: String,
@@ -430,6 +431,7 @@ orderSchema.index({ restaurantId: 1, isDeleted: 1, status: 1 });
 orderSchema.index({ restaurantId: 1, isDeleted: 1, createdAt: -1 });
 orderSchema.index({ restaurantId: 1, orderSource: 1, createdAt: -1 });
 orderSchema.index({ restaurantId: 1, tableId: 1, status: 1 });
+orderSchema.index({ restaurantId: 1, tableId: 1, sessionId: 1, status: 1 });
 orderSchema.index({ restaurantId: 1, guestId: 1 });
 orderSchema.index({ restaurantId: 1, paymentStatus: 1 });
 

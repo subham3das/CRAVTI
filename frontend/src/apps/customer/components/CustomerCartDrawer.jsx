@@ -71,28 +71,31 @@ export const CustomerCartDrawer = ({
           transition={{ type: 'spring', damping: 28, stiffness: 300 }}
           className="relative bg-white w-full max-w-md rounded-t-3xl shadow-2xl flex flex-col max-h-[92vh] z-10 overflow-hidden"
         >
-          {/* Header */}
-          <div className="p-4 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-emerald-50 text-[#16A34A] flex items-center justify-center font-bold text-xs">
-                T{tableNumber}
+          {/* Drag Handle + Header */}
+          <div className="pt-2.5 pb-3 px-4 border-b border-slate-100 shrink-0 bg-white">
+            <div className="w-10 h-1 rounded-full bg-slate-200 mx-auto mb-2.5" />
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-emerald-50 text-[#16A34A] border border-emerald-100 flex items-center justify-center font-black text-xs">
+                  T{tableNumber}
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-slate-900 text-sm leading-tight">
+                    {hasActiveOrder ? 'Add to Current Bill' : 'Your Table Order'}
+                  </h3>
+                  <p className="text-[11px] text-slate-500">{restaurantName}</p>
+                </div>
               </div>
-              <div>
-                <h3 className="font-bold text-slate-900 text-sm leading-tight">
-                  {hasActiveOrder ? 'Add to Current Bill' : 'Your Table Order'}
-                </h3>
-                <p className="text-[11px] text-slate-500">{restaurantName}</p>
-              </div>
-            </div>
 
-            <button
-              onClick={isPlacingOrder ? undefined : onClose}
-              disabled={isPlacingOrder}
-              className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors disabled:opacity-40"
-              aria-label="Close cart"
-            >
-              <FiX className="w-5 h-5" />
-            </button>
+              <button
+                onClick={isPlacingOrder ? undefined : onClose}
+                disabled={isPlacingOrder}
+                className="p-2 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors disabled:opacity-40 cursor-pointer"
+                aria-label="Close cart"
+              >
+                <FiX className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
           {/* Body */}
@@ -257,9 +260,15 @@ export const CustomerCartDrawer = ({
                   <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
                     Grand Total
                   </span>
-                  <span className="text-base font-black text-[#16A34A]">
+                  <motion.span
+                    key={grandTotal}
+                    initial={{ scale: 1.08 }}
+                    animate={{ scale: 1 }}
+                    transition={{ duration: 0.18 }}
+                    className="text-lg font-black text-[#16A34A]"
+                  >
                     {formatCurrency(grandTotal)}
-                  </span>
+                  </motion.span>
                 </div>
               </div>
 

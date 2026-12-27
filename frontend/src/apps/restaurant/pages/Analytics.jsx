@@ -48,7 +48,7 @@ const PERIOD_OPTIONS = [
   { id: 'custom', label: 'Custom' },
 ];
 
-export const Analytics = () => {
+export const Analytics = ({ embedded = false, sharedCache = null } = {}) => {
   const { restaurant } = useAuth();
 
   const [period, setPeriod] = useState('7days');
@@ -56,8 +56,8 @@ export const Analytics = () => {
   const [customEnd, setCustomEnd] = useState('');
   const [isCustomModalOpen, setIsCustomModalOpen] = useState(false);
 
-  const [analyticsData, setAnalyticsData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [analyticsData, setAnalyticsData] = useState(() => sharedCache?.getAnalytics('7days') || null);
+  const [loading, setLoading] = useState(() => !sharedCache?.getAnalytics('7days'));
   const [refreshing, setRefreshing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [activeHoverPoint, setActiveHoverPoint] = useState(null);
@@ -66,7 +66,14 @@ export const Analytics = () => {
   const loadAnalytics = useCallback(async (isSilent = false) => {
     const desktop = isDesktopApp();
     let loadedSqlite = false;
+    const cacheKey = period === 'custom' ? `custom:${customStart}:${customEnd}` : period;
     try {
+      if (!isSilent && sharedCache?.getAnalytics(cacheKey)) {
+        setAnalyticsData(sharedCache.getAnalytics(cacheKey));
+        setLoading(false);
+        return;
+      }
+
       if (!isSilent) setLoading(true);
       else setRefreshing(true);
 
@@ -85,6 +92,7 @@ export const Analytics = () => {
         if (offlineRes?.success && offlineRes?.data) {
           loadedSqlite = true;
           setAnalyticsData(offlineRes.data);
+          sharedCache?.setAnalytics(cacheKey, offlineRes.data);
           setLoading(false);
         }
 
@@ -100,6 +108,7 @@ export const Analytics = () => {
       const res = await fetchRestaurantAnalyticsApi(params);
       if (res?.success && res?.data) {
         setAnalyticsData(res.data);
+        sharedCache?.setAnalytics(cacheKey, res.data);
       }
     } catch (err) {
       if (!loadedSqlite) {
@@ -110,7 +119,7 @@ export const Analytics = () => {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [period, customStart, customEnd, restaurant?._id]);
+  }, [period, customStart, customEnd, restaurant?._id, sharedCache]);
 
   useEffect(() => {
     loadAnalytics();
@@ -257,13 +266,13 @@ export const Analytics = () => {
   }, [categoryPerformance]);
 
   if (loading) {
-    return <Loader fullScreen message="Aggregating live restaurant analytics..." />;
+    return <Loader fullScreen={!embedded} message="Aggregating live restaurant analytics..." />;
   }
 
   const isZeroData = totalOrders === 0 && totalRevenue === 0;
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className={embedded ? 'space-y-6' : 'space-y-6 pb-12'}>
       {/* 1. Header Bar */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-100 shadow-2xs">
         <div>

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams, useLocation } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion';
 import {
   getSharedSocket,
   joinRestaurantRoom,
@@ -34,6 +34,10 @@ import { CustomerItemModal } from '../components/CustomerItemModal';
 import { CustomerCartDrawer } from '../components/CustomerCartDrawer';
 import { CustomerOrderSuccessModal } from '../components/CustomerOrderSuccessModal';
 import { CustomerFooter } from '../components/CustomerFooter';
+import { WelcomeSplash } from '../components/WelcomeSplash';
+import { CustomerMenuSkeleton } from '../components/CustomerMenuSkeleton';
+import { CustomerHeroHeader } from '../components/CustomerHeroHeader';
+import { CustomerEmptyState } from '../components/CustomerEmptyState';
 import { GeofenceGate, LocationPausedOverlay } from '../components/GeofenceGate';
 import { useCustomerGeofence } from '../hooks/useCustomerGeofence';
 import { useOrderExitMonitor } from '../hooks/useOrderExitMonitor';
@@ -46,15 +50,18 @@ import {
 import { ImageWithFallback } from '../../../shared/components/ImageWithFallback';
 import { getImageUrl } from '../../../shared/utils/image';
 import {
+  buildSessionScope,
   getOrCreateGuestId,
   getOrCreateDeviceId,
   getOrCreateSessionId,
+  setSessionId,
   regenerateSessionId,
   setGuestId,
   saveTableSession,
   getTableSession,
   saveActiveOrderSession,
   getActiveOrderSession,
+  isOrderTerminalOrExpired,
 } from '../utils/guestSession';
 import { formatCurrency } from '../../../shared/utils/formatters';
 import toast from 'react-hot-toast';
@@ -73,6 +80,10 @@ const CustomerMenuContent = () => {
     : null;
   const activeTable = tableNumber || tableId || queryTable || fallbackStoredTable || '1';
   const activeToken = qrToken || searchParams.get('token') || searchParams.get('qrToken') || '';
+  const sessionScope = useMemo(
+    () => buildSessionScope(restaurantSlug, activeTable),
+    [restaurantSlug, activeTable]
+  );
 
   const {
     cart,
@@ -102,6 +113,9 @@ const CustomerMenuContent = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  const [showWelcome, setShowWelcome] = useState(true);
+  const handleWelcomeComplete = useCallback(() => setShowWelcome(false), []);
+  const brandColor = restaurant?.brandColor || '#16A34A';
 
   // QR Geofencing validation (gates initial menu load + revalidates every 30s)
   const geofence = useCustomerGeofence({
@@ -156,7 +170,8 @@ const CustomerMenuContent = () => {
 
   // Live Order Button Handler (Always Visible)
   const handleLiveOrderClick = () => {
-    const liveOrder = activeOrder || getActiveOrderSession();
+    const sessionId = getOrCreateSessionId(sessionScope);
+    const liveOrder = activeOrder || getActiveOrderSession(sessionScope, sessionId);
     if (liveOrder?._id) {
       navigate(`${customerBase}/track/${liveOrder._id}`);
     } else {
@@ -189,6 +204,8 @@ const CustomerMenuContent = () => {
         restaurantSlug,
         tableIdentifier: effectiveTableIdentifier,
         customerName: activeOrder?.customerName || 'Guest',
+        sessionId: getOrCreateSessionId(sessionScope),
+        guestId: getOrCreateGuestId(),
       });
       if (res.success) {
         toast.success(res.message || 'Waiter has been notified.');
@@ -210,6 +227,7 @@ const CustomerMenuContent = () => {
     try {
       setIsRequestingWater(true);
       const effectiveTableIdentifier = table?.tableNumber || activeTable;
+      const currentSessionId = getOrCreateSessionId(sessionScope);
       const res = await requestWaterApi({
         orderId: activeOrder?._id,
         restaurantSlug,
@@ -218,12 +236,15 @@ const CustomerMenuContent = () => {
         quantity,
         price,
         customerName: activeOrder?.customerName || 'Guest',
+        sessionId: currentSessionId,
+        guestId: getOrCreateGuestId(),
       });
       if (res.success) {
         toast.success(res.message || 'Water request sent!');
         if (res.order) {
+          if (res.order.sessionId) setSessionId(res.order.sessionId, sessionScope);
           setActiveOrder(res.order);
-          saveActiveOrderSession(res.order);
+          saveActiveOrderSession(res.order, sessionScope, currentSessionId);
         }
         setIsRequestWaterOpen(false);
       } else {
@@ -268,12 +289,14 @@ const CustomerMenuContent = () => {
         setError(null);
         const guestId = getOrCreateGuestId();
         const deviceId = getOrCreateDeviceId();
+        const sessionId = getOrCreateSessionId(sessionScope);
         const res = await fetchCustomerMenuApi(
           restaurantSlug,
           activeTable,
           guestId,
           deviceId,
-          activeToken
+          activeToken,
+          sessionId
         );
         if (res.success && (res.data || res.restaurant)) {
           const restaurantData = res.data?.restaurant || res.restaurant || null;
@@ -301,12 +324,21 @@ const CustomerMenuContent = () => {
           setSettings(settingsData);
           setIsOrderLocked(orderLocked);
           setWaitingForPayment(paymentWaiting);
-          if (activeOrderData) {
+          const belongsToThisSession =
+            activeOrderData &&
+            !isOrderTerminalOrExpired(activeOrderData) &&
+            (!activeOrderData.sessionId || activeOrderData.sessionId === sessionId);
+
+          if (belongsToThisSession) {
             setActiveOrder(activeOrderData);
-            saveActiveOrderSession(activeOrderData);
+            saveActiveOrderSession(activeOrderData, sessionScope, sessionId);
           } else {
+            const hadStoredOrder = Boolean(getActiveOrderSession(sessionScope));
             setActiveOrder(null);
-            saveActiveOrderSession(null);
+            saveActiveOrderSession(null, sessionScope);
+            if (hadStoredOrder) {
+              regenerateSessionId(sessionScope);
+            }
           }
           // Live sync cart items with latest prices and availability
           if (typeof syncCartRef.current === 'function') {
@@ -324,7 +356,7 @@ const CustomerMenuContent = () => {
         if (!isSilent) setLoading(false);
       }
     },
-    [restaurantSlug, activeTable, activeToken]
+    [restaurantSlug, activeTable, activeToken, sessionScope]
   );
 
   useEffect(() => {
@@ -525,10 +557,10 @@ const CustomerMenuContent = () => {
     const effectiveTableNumber = (table?.tableNumber || tableNumber || storedSession?.tableNumber || activeTable || '').toString().trim();
     const effectiveTableIdentifier = effectiveTableId || effectiveTableNumber;
 
-    // Validate / Regenerate Guest Session ID
-    let effectiveSessionId = getOrCreateSessionId();
+    // Validate / Create Guest Session ID in localStorage (scoped per restaurant + table)
+    let effectiveSessionId = getOrCreateSessionId(sessionScope);
     if (!effectiveSessionId) {
-      effectiveSessionId = regenerateSessionId();
+      effectiveSessionId = regenerateSessionId(sessionScope);
     }
 
     if (!effectiveSlug) {
@@ -552,7 +584,10 @@ const CustomerMenuContent = () => {
 
       const guestId = getOrCreateGuestId();
       const deviceId = getOrCreateDeviceId();
-      const targetOrderId = activeOrder?._id || getActiveOrderSession()?._id;
+      const targetOrderId =
+        (activeOrder && !isOrderTerminalOrExpired(activeOrder) ? activeOrder._id : null) ||
+        getActiveOrderSession(sessionScope, effectiveSessionId)?._id ||
+        undefined;
 
       const completeCartItems = cart.map((i) => ({
         menuItemId: i.menuItemId || i._id,
@@ -596,10 +631,12 @@ const CustomerMenuContent = () => {
       const res = await placeCustomerOrderApi(orderPayload);
       if (res.success && res.order) {
         if (res.guestId) setGuestId(res.guestId);
+        const savedSessionId = res.sessionId || res.order.sessionId || effectiveSessionId;
+        setSessionId(savedSessionId, sessionScope);
         clearCart();
         setIsCartOpen(false);
         setActiveOrder(res.order);
-        saveActiveOrderSession(res.order);
+        saveActiveOrderSession(res.order, sessionScope, savedSessionId);
         setPlacedOrder(res.order);
         toast.success(
           res.appended
@@ -643,285 +680,264 @@ const CustomerMenuContent = () => {
     );
   }
 
-  // Loading State
+  // Loading State (skeleton loader + non-blocking branded Namaskar welcome splash)
   if (loading) {
     return (
-      <div className="max-w-md mx-auto min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-6 text-center">
-        <motion.div
-          animate={{ scale: [1, 1.08, 1] }}
-          transition={{ repeat: Infinity, duration: 1.5 }}
-          className="w-20 h-20 rounded-2xl bg-[#16A34A] flex items-center justify-center text-white shadow-xl shadow-emerald-500/20 mb-5"
-        >
-          <MdQrCodeScanner className="w-10 h-10" />
-        </motion.div>
-        <h3 className="font-extrabold text-slate-900 text-lg">Loading Menu...</h3>
-        <p className="text-xs text-slate-400 mt-1 max-w-xs">
-          Connecting to dining table telemetry and live menu
-        </p>
-      </div>
+      <MotionConfig reducedMotion="user">
+        <WelcomeSplash
+          restaurant={restaurant}
+          isVisible={showWelcome}
+          brandColor={brandColor}
+          onComplete={handleWelcomeComplete}
+        />
+        <CustomerMenuSkeleton />
+      </MotionConfig>
     );
   }
 
   // Closed State
   if (settings?.restaurantStatus === 'closed') {
     return (
-      <div className="max-w-md mx-auto min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-16 h-16 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center mb-3">
-          <FiAlertCircle className="w-8 h-8" />
-        </div>
-        <h3 className="font-extrabold text-slate-900 text-lg">Restaurant Closed</h3>
-        <p className="text-xs text-slate-500 max-w-xs mt-1 leading-relaxed">
-          {restaurant?.restaurantName || 'This restaurant'} is currently closed and not accepting dining orders. Please visit during operating hours.
-        </p>
-      </div>
+      <MotionConfig reducedMotion="user">
+        <CustomerEmptyState
+          fullScreen
+          variant="closed"
+          brandColor={brandColor}
+          message={`${restaurant?.restaurantName || 'This restaurant'} is currently closed and not accepting dining orders. Please visit during operating hours.`}
+        />
+      </MotionConfig>
     );
   }
 
   // Paused State
   if (settings?.restaurantStatus === 'pause_orders' || settings?.acceptOrders === false) {
     return (
-      <div className="max-w-md mx-auto min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-16 h-16 rounded-full bg-purple-50 text-purple-600 flex items-center justify-center mb-3">
-          <FiClock className="w-8 h-8" />
-        </div>
-        <h3 className="font-extrabold text-slate-900 text-lg">Orders Temporarily Paused</h3>
-        <p className="text-xs text-slate-500 max-w-xs mt-1 leading-relaxed">
-          The restaurant has temporarily paused taking new orders. Active dining table orders are continuing. Please check back shortly!
-        </p>
-        {activeOrder && (
-          <button
-            onClick={() => navigate(`${customerBase}/track/${activeOrder._id}`)}
-            className="mt-5 px-5 py-2.5 rounded-xl bg-[#16A34A] text-white font-bold text-xs shadow-md"
-          >
-            View Your Active Order
-          </button>
-        )}
-      </div>
+      <MotionConfig reducedMotion="user">
+        <CustomerEmptyState
+          fullScreen
+          variant="paused"
+          brandColor={brandColor}
+          actionLabel={activeOrder ? 'View Your Active Order' : undefined}
+          onAction={activeOrder ? () => navigate(`${customerBase}/track/${activeOrder._id}`) : undefined}
+        />
+      </MotionConfig>
     );
   }
 
   // Order Locked / Bill Requested State
   if (isOrderLocked || waitingForPayment) {
     return (
-      <div className="max-w-md mx-auto min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-16 h-16 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mb-3">
-          <FiClock className="w-8 h-8" />
-        </div>
-        <h3 className="font-extrabold text-slate-900 text-lg">Bill Requested / Table Locked</h3>
-        <p className="text-xs text-slate-500 max-w-xs mt-1 leading-relaxed">
-          Your table bill has been requested or is awaiting settlement. Further ordering from this device is paused.
-        </p>
-        {activeOrder && (
-          <button
-            onClick={() => navigate(`${customerBase}/track/${activeOrder._id}`)}
-            className="mt-5 px-5 py-2.5 rounded-xl bg-[#16A34A] text-white font-bold text-xs shadow-md"
-          >
-            Track Order & Settle Bill
-          </button>
-        )}
-      </div>
+      <MotionConfig reducedMotion="user">
+        <CustomerEmptyState
+          fullScreen
+          variant="paused"
+          brandColor={brandColor}
+          title="Bill Requested / Table Locked"
+          message="Your table bill has been requested or is awaiting settlement. Further ordering from this device is paused."
+          actionLabel={activeOrder ? 'Track Order & Settle Bill' : undefined}
+          onAction={activeOrder ? () => navigate(`${customerBase}/track/${activeOrder._id}`) : undefined}
+        />
+      </MotionConfig>
     );
   }
 
   // Error State
   if (error) {
     return (
-      <div className="max-w-md mx-auto min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-16 h-16 rounded-full bg-rose-50 text-rose-500 flex items-center justify-center mb-3">
-          <FiAlertCircle className="w-8 h-8" />
-        </div>
-        <h3 className="font-extrabold text-slate-900 text-lg">Menu Unavailable</h3>
-        <p className="text-xs text-slate-500 max-w-xs mt-1 leading-relaxed">{error}</p>
-        <button
-          onClick={() => loadMenu(false)}
-          className="mt-6 px-6 py-2.5 rounded-xl bg-[#16A34A] hover:bg-[#15803d] text-white font-bold text-xs shadow-md active:scale-95 transition-all cursor-pointer"
-        >
-          Retry
-        </button>
-      </div>
+      <MotionConfig reducedMotion="user">
+        <CustomerEmptyState
+          fullScreen
+          variant="network_error"
+          brandColor={brandColor}
+          message={error}
+          actionLabel="Retry"
+          onAction={() => loadMenu(false)}
+        />
+      </MotionConfig>
     );
   }
 
   return (
-    <div className="w-full max-w-md sm:max-w-2xl md:max-w-4xl xl:max-w-6xl mx-auto min-h-screen bg-[#F8FAFC] flex flex-col relative overflow-x-hidden shadow-2xl">
-      {/* Offline Banner */}
-      {isOffline && (
-        <div className="bg-rose-500 text-white text-xs px-4 py-2 flex items-center justify-center gap-2 sticky top-0 z-50">
-          <FiWifiOff className="w-4 h-4" />
-          <span>You are offline. Please check your internet connection.</span>
-        </div>
-      )}
+    <MotionConfig reducedMotion="user">
+      <WelcomeSplash
+        restaurant={restaurant}
+        isVisible={showWelcome}
+        brandColor={brandColor}
+        onComplete={handleWelcomeComplete}
+      />
+      <div
+        className="w-full max-w-md sm:max-w-2xl md:max-w-4xl xl:max-w-6xl mx-auto min-h-screen bg-[#F8FAFC] flex flex-col relative overflow-x-hidden shadow-2xl"
+        style={{ '--craviti-brand': brandColor }}
+      >
+        {/* Offline Banner */}
+        {isOffline && (
+          <div className="bg-rose-500 text-white text-xs px-4 py-2 flex items-center justify-center gap-2 sticky top-0 z-50 font-semibold">
+            <FiWifiOff className="w-4 h-4" />
+            <span>You are offline. Please check your internet connection.</span>
+          </div>
+        )}
 
-      {/* Top App Header */}
-      <header className="bg-white px-4 pt-4 pb-3 border-b border-slate-100 sticky top-0 z-40 shadow-2xs w-full">
-        <div className="flex items-center justify-between gap-3 w-full">
-          {/* Logo & Restaurant Info */}
-          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-            <ImageWithFallback
-              src={getImageUrl(restaurant?.logo)}
-              alt={restaurant?.restaurantName}
-              type="logo"
-              className="w-10 h-10 rounded-xl object-cover border border-slate-100 shadow-2xs shrink-0"
-              fallbackContent={
-                <div className="w-10 h-10 rounded-xl bg-[#16A34A] text-white flex items-center justify-center font-black text-sm shrink-0 shadow-2xs">
-                  {restaurant?.restaurantName?.charAt(0) || 'C'}
-                </div>
-              }
-            />
+        {/* Premium Restaurant Hero Banner */}
+        <CustomerHeroHeader
+          restaurant={restaurant}
+          table={table}
+          activeTable={activeTable}
+          settings={settings}
+          brandColor={brandColor}
+        />
 
-            <div className="min-w-0 flex-1">
-              <h1 className="font-extrabold text-slate-900 text-base leading-tight truncate">
-                {restaurant?.restaurantName ?? 'Craviti Restaurant'}
-              </h1>
-              {restaurant?.address?.city ? (
-                <p className="text-sm text-slate-500 flex items-center gap-1 truncate">
-                  <FiMapPin className="w-3.5 h-3.5 shrink-0 text-slate-400" />
-                  <span className="truncate">{restaurant.address.city}</span>
-                </p>
-              ) : (
-                <p className="text-sm text-slate-500 truncate">Contactless Dining</p>
+        {/* Busy Hour Status Alert */}
+        {settings?.restaurantStatus === 'busy' && (
+          <div className="mx-4 mt-3 bg-amber-50 border border-amber-200 text-amber-900 text-xs px-3.5 py-2.5 rounded-2xl flex items-center gap-2 font-semibold shadow-2xs">
+            <FiClock className="w-4 h-4 shrink-0 text-amber-600" />
+            <span>High dining traffic today. Estimated preparation time ~{settings?.estimatedPreparationTime || 20} mins.</span>
+          </div>
+        )}
+
+        {/* Active Order Mini-Banner (when ordering more) */}
+        {activeOrder && dismissActivePrompt && (
+          <div className="mx-4 mt-3 bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 rounded-2xl flex items-center justify-between text-xs text-emerald-950 shadow-2xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2 h-2 rounded-full animate-pulse shrink-0" style={{ backgroundColor: brandColor }} />
+              <span className="font-bold truncate">Active Bill: #{activeOrder.orderNumber}</span>
+              <span className="text-emerald-700 text-[11px] hidden sm:inline">• Items add to this bill</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate(`${customerBase}/track/${activeOrder._id}`)}
+              className="text-[11px] font-extrabold hover:underline shrink-0 ml-2 cursor-pointer"
+              style={{ color: brandColor }}
+            >
+              View Live →
+            </button>
+          </div>
+        )}
+
+        {/* Sticky Modern Menu Header: Search + Cart Button + Animated Category Chips */}
+        <header className="bg-white/95 backdrop-blur-lg mt-3 pt-3 pb-2.5 px-4 border-y border-slate-100 sticky top-0 z-40 shadow-[0_4px_20px_rgba(15,23,42,0.04)] w-full space-y-3">
+          {/* Search + Quick Cart Trigger */}
+          <div className="flex items-center gap-2.5">
+            <div className="relative flex-1 min-w-0">
+              <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
+              <input
+                type="text"
+                placeholder="Search dishes, drinks, desserts..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search menu items"
+                className="w-full text-xs sm:text-sm pl-10 pr-9 py-2.5 rounded-2xl bg-slate-100/85 border border-slate-200/70 focus:outline-none focus:ring-2 focus:ring-emerald-500/25 focus:border-emerald-400/60 focus:bg-white transition-all box-border"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1.5 rounded-full cursor-pointer"
+                >
+                  <FiX className="w-4 h-4" />
+                </button>
               )}
             </div>
-          </div>
 
-          {/* Table Chip */}
-          <div className="shrink-0 bg-emerald-50 border border-emerald-200 text-emerald-800 px-3 py-1.5 rounded-xl flex items-center gap-1.5 ml-auto">
-            <span className="w-2 h-2 rounded-full bg-[#16A34A] animate-pulse shrink-0" />
-            <span className="font-extrabold text-xs whitespace-nowrap">
-              Table {table?.tableNumber || activeTable}
-            </span>
-          </div>
-        </div>
-
-        {/* Search Bar */}
-        <div className="mt-3 relative w-full">
-          <FiSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4 pointer-events-none" />
-          <input
-            type="text"
-            placeholder="Search delicious dishes, drinks, desserts..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full text-xs pl-10 pr-9 py-2.5 rounded-xl bg-slate-100/80 border border-slate-200/60 focus:outline-none focus:ring-2 focus:ring-[#16A34A]/30 focus:bg-white transition-all box-border"
-          />
-          {searchQuery && (
             <button
-              onClick={() => setSearchQuery('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+              type="button"
+              onClick={() => setIsCartOpen(true)}
+              aria-label={`Open cart (${totalCount} items)`}
+              className="relative w-11 h-11 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white flex items-center justify-center shadow-sm active:scale-95 transition-all shrink-0 cursor-pointer"
             >
-              <FiX className="w-4 h-4" />
+              <FiShoppingBag className="w-4 h-4" />
+              {totalCount > 0 && (
+                <motion.span
+                  key={totalCount}
+                  initial={{ scale: 0.7 }}
+                  animate={{ scale: 1 }}
+                  className="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full text-[10px] font-black text-white flex items-center justify-center ring-2 ring-white shadow-sm"
+                  style={{ backgroundColor: brandColor }}
+                >
+                  {totalCount}
+                </motion.span>
+              )}
             </button>
+          </div>
+
+          {/* Animated Category Chips */}
+          {categories.length > 0 && (
+            <nav
+              aria-label="Menu categories"
+              className="overflow-x-auto scrollbar-none no-scrollbar flex items-center gap-2 w-full max-w-full pb-0.5"
+            >
+              {[
+                { _id: 'ALL', categoryName: 'All Items' },
+                ...(Array.isArray(categories) ? categories : []),
+              ].map((cat) => {
+                const isActive = activeCategory === cat._id;
+                return (
+                  <button
+                    key={cat._id}
+                    type="button"
+                    onClick={() => handleCategoryClick(cat._id)}
+                    className={`relative px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-colors shrink-0 cursor-pointer ${
+                      isActive ? 'text-white' : 'bg-slate-100/90 text-slate-600 hover:bg-slate-200/80'
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="activeCustomerCategory"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className="absolute inset-0 rounded-full shadow-sm"
+                        style={{ backgroundColor: brandColor }}
+                      />
+                    )}
+                    <span className="relative z-10">{cat.categoryName}</span>
+                  </button>
+                );
+              })}
+            </nav>
           )}
-        </div>
-      </header>
+        </header>
 
-      {/* Busy Hour Status Alert */}
-      {settings?.restaurantStatus === 'busy' && (
-        <div className="bg-amber-500 text-white text-xs px-4 py-2 flex items-center justify-center gap-2 sticky top-[108px] z-36 font-bold shadow-xs">
-          <FiClock className="w-4 h-4 shrink-0" />
-          <span>High dining traffic today. Estimated preparation time ~{settings?.estimatedPreparationTime || 20} mins.</span>
-        </div>
-      )}
+        {/* Main Content Area with Adaptive Clearance for Persistent Sticky Bottom Checkout Bar */}
+        <main className={`flex-1 p-4 ${totalCount > 0 ? 'pb-44 sm:pb-36' : 'pb-10'} space-y-7 w-full overflow-x-hidden`}>
+          {menuItems.length === 0 ? (
+            <CustomerEmptyState
+              variant="no_items"
+              brandColor={brandColor}
+              actionLabel="Refresh Menu"
+              onAction={() => loadMenu(false)}
+            />
+          ) : (
+            <>
+              {/* Popular / Recommended Items */}
+              {activeCategory === 'ALL' && !(searchQuery ?? '').toString().trim() && popularItems.length > 0 && (
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="w-6 h-6 rounded-lg bg-amber-50 border border-amber-200/70 flex items-center justify-center">
+                        <FiStar className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                      </span>
+                      <h2 className="font-black text-slate-900 text-base tracking-tight">Chef&apos;s Recommendations</h2>
+                    </div>
+                    <span className="text-[11px] font-bold text-slate-400">
+                      {popularItems.length} picks
+                    </span>
+                  </div>
 
-      {/* Sticky Active Order Mini-Banner (when ordering more) */}
-      {activeOrder && dismissActivePrompt && (
-        <div className="bg-emerald-50 border-b border-emerald-200 px-4 py-2 flex items-center justify-between text-xs text-emerald-950 sticky top-[108px] z-35">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-[#16A34A] animate-pulse" />
-            <span className="font-bold">Active Bill: #{activeOrder.orderNumber}</span>
-            <span className="text-emerald-700 text-[11px] hidden sm:inline">• Items will be added to this bill</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => navigate(`${customerBase}/track/${activeOrder._id}`)}
-            className="text-[11px] font-extrabold text-[#16A34A] hover:underline"
-          >
-            View Live Order →
-          </button>
-        </div>
-      )}
-
-      {/* Sticky Category Chips Horizontal Scroll */}
-      {categories.length > 0 && (
-        <div
-          className={`bg-white/95 backdrop-blur-md px-3 py-2 border-b border-slate-100 sticky ${
-            activeOrder && dismissActivePrompt ? 'top-[144px]' : 'top-[108px]'
-          } z-30 overflow-x-auto scrollbar-none no-scrollbar flex gap-2 w-full max-w-full`}
-        >
-          <button
-            type="button"
-            onClick={() => handleCategoryClick('ALL')}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
-              activeCategory === 'ALL'
-                ? 'bg-[#16A34A] text-white shadow-sm shadow-emerald-500/20'
-                : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-            }`}
-          >
-            All Items
-          </button>
-
-          {(Array.isArray(categories) ? categories : []).map((cat) => (
-            <button
-              key={cat._id}
-              type="button"
-              onClick={() => handleCategoryClick(cat._id)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all shrink-0 ${
-                activeCategory === cat._id
-                  ? 'bg-[#16A34A] text-white shadow-sm shadow-emerald-500/20'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-              }`}
-            >
-              {cat.categoryName}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Main Content Area with Adaptive Clearance for Persistent Sticky Bottom Checkout Bar */}
-      <main className={`flex-1 p-4 ${totalCount > 0 ? 'pb-44 sm:pb-36' : 'pb-8'} space-y-6 w-full overflow-x-hidden`}>
-        {menuItems.length === 0 ? (
-          <div className="py-20 text-center px-4 space-y-3">
-            <div className="w-16 h-16 rounded-3xl bg-emerald-50 text-[#16A34A] border border-emerald-100 flex items-center justify-center mx-auto shadow-2xs">
-              <MdRestaurantMenu className="w-8 h-8" />
-            </div>
-            <div className="space-y-1">
-              <h3 className="font-extrabold text-slate-800 text-base">Menu is being prepared.</h3>
-              <p className="text-xs text-slate-500 leading-relaxed max-w-xs mx-auto">
-                Please check back soon.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => loadMenu(false)}
-              className="mt-2 px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl border border-slate-200/90 shadow-2xs transition-all inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              Refresh Menu
-            </button>
-          </div>
-        ) : (
-          <>
-            {/* Popular / Recommended Items */}
-            {activeCategory === 'ALL' && !(searchQuery ?? '').toString().trim() && popularItems.length > 0 && (
-              <section className="space-y-3">
-                <div className="flex items-center gap-1.5">
-                  <FiStar className="w-4 h-4 text-amber-500 fill-amber-500" />
-                  <h2 className="font-extrabold text-slate-900 text-sm">Chef's Recommendations</h2>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                  {(Array.isArray(popularItems) ? popularItems : []).map((item) => (
-                    <CustomerMenuCard
-                      key={item._id}
-                      item={item}
-                      quantity={getItemQuantity(item._id)}
-                      disabled={isOrderingDisabled}
-                      onAdd={handleAddToCart}
-                      onUpdateQuantity={handleUpdateQuantity}
-                      onOpenModal={handleOpenModal}
-                    />
-                  ))}
-                </div>
-              </section>
-            )}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                    {(Array.isArray(popularItems) ? popularItems : []).map((item) => (
+                      <CustomerMenuCard
+                        key={item._id}
+                        item={item}
+                        quantity={getItemQuantity(item._id)}
+                        disabled={isOrderingDisabled}
+                        brandColor={brandColor}
+                        onAdd={handleAddToCart}
+                        onUpdateQuantity={handleUpdateQuantity}
+                        onOpenModal={handleOpenModal}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
 
             {/* Grouped Section or Filtered Flat List */}
             {groupedItems ? (
@@ -931,9 +947,9 @@ const CustomerMenuContent = () => {
                   ref={(el) => (categorySectionRefs.current[catId] = el)}
                   className="space-y-3 pt-2"
                 >
-                  <div className="flex items-center justify-between border-b border-slate-200/80 pb-1.5">
-                    <h3 className="font-extrabold text-slate-900 text-sm">{group.categoryName}</h3>
-                    <span className="text-[11px] font-bold text-slate-400">
+                  <div className="flex items-center justify-between border-b border-slate-200/70 pb-2">
+                    <h3 className="font-black text-slate-900 text-base tracking-tight">{group.categoryName}</h3>
+                    <span className="text-[11px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
                       {group.items.length} {group.items.length === 1 ? 'item' : 'items'}
                     </span>
                   </div>
@@ -945,6 +961,7 @@ const CustomerMenuContent = () => {
                         item={item}
                         quantity={getItemQuantity(item._id)}
                         disabled={isOrderingDisabled}
+                        brandColor={brandColor}
                         onAdd={handleAddToCart}
                         onUpdateQuantity={handleUpdateQuantity}
                         onOpenModal={handleOpenModal}
@@ -955,19 +972,25 @@ const CustomerMenuContent = () => {
               ))
             ) : (
               <section className="space-y-3">
-                <div className="flex items-center justify-between border-b border-slate-200/80 pb-1.5">
-                  <h3 className="font-extrabold text-slate-900 text-sm">
-                    {searchQuery ? `Search Results ("${searchQuery}")` : 'Menu Items'}
+                <div className="flex items-center justify-between border-b border-slate-200/70 pb-2">
+                  <h3 className="font-black text-slate-900 text-base tracking-tight">
+                    {searchQuery ? `Results for "${searchQuery}"` : 'Menu Items'}
                   </h3>
-                  <span className="text-[11px] font-bold text-slate-400">
-                    {filteredItems.length} items
+                  <span className="text-[11px] font-bold text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">
+                    {filteredItems.length} {filteredItems.length === 1 ? 'item' : 'items'}
                   </span>
                 </div>
 
                 {filteredItems.length === 0 ? (
-                  <div className="py-16 text-center">
-                    <p className="text-slate-400 text-xs">No matching dishes found.</p>
-                  </div>
+                  <CustomerEmptyState
+                    variant="search_empty"
+                    brandColor={brandColor}
+                    actionLabel="Clear Search"
+                    onAction={() => {
+                      setSearchQuery('');
+                      setActiveCategory('ALL');
+                    }}
+                  />
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
                     {(Array.isArray(filteredItems) ? filteredItems : []).map((item) => (
@@ -976,6 +999,7 @@ const CustomerMenuContent = () => {
                         item={item}
                         quantity={getItemQuantity(item._id)}
                         disabled={isOrderingDisabled}
+                        brandColor={brandColor}
                         onAdd={handleAddToCart}
                         onUpdateQuantity={handleUpdateQuantity}
                         onOpenModal={handleOpenModal}
@@ -992,36 +1016,49 @@ const CustomerMenuContent = () => {
       {/* Craviti Customer Ordering Footer with Adaptive Clearance for Sticky Cart */}
       <CustomerFooter className={`w-full ${totalCount > 0 ? 'pb-36 sm:pb-28' : 'pb-10'}`} />
 
-      {/* Persistent Sticky Bottom Checkout Section (Always Visible During Browsing) */}
+      {/* Premium Floating Glassmorphic Bottom Cart Bar */}
       <AnimatePresence>
         {totalCount > 0 && (
           <motion.div
-            initial={{ y: 100, opacity: 0 }}
+            initial={{ y: 110, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 100, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 350, damping: 28 }}
-            className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]"
+            exit={{ y: 110, opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+            className="fixed bottom-0 left-0 right-0 z-40 px-3 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pointer-events-none"
           >
-            <div className="max-w-md sm:max-w-2xl md:max-w-4xl xl:max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              {/* Left/Top: Items, Breakdown & Payment Selector */}
+            <div className="max-w-md sm:max-w-2xl md:max-w-4xl xl:max-w-6xl mx-auto pointer-events-auto bg-slate-950/92 backdrop-blur-xl text-white rounded-2xl border border-white/10 shadow-[0_14px_40px_rgba(15,23,42,0.35)] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              {/* Left: Animated Item Count & Total */}
               <div className="flex items-center justify-between sm:justify-start gap-3 w-full sm:w-auto">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-[#16A34A] text-white flex items-center justify-center font-black text-sm shadow-sm shrink-0">
+                <div className="flex items-center gap-3">
+                  <motion.div
+                    key={totalCount}
+                    initial={{ scale: 0.85 }}
+                    animate={{ scale: 1 }}
+                    transition={{ type: 'spring', stiffness: 500, damping: 24 }}
+                    className="w-10 h-10 rounded-xl text-white flex items-center justify-center font-black text-sm shadow-md shrink-0"
+                    style={{ backgroundColor: brandColor }}
+                  >
                     {totalCount}
-                  </div>
+                  </motion.div>
                   <div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-slate-800">
-                        {totalCount} {totalCount === 1 ? 'item' : 'items'}
+                      <span className="text-xs font-bold text-slate-200">
+                        {totalCount} {totalCount === 1 ? 'item' : 'items'} added
                       </span>
                       <span className="text-[11px] text-slate-400 font-medium">
                         ({formatCurrency(previewSubtotal)})
                       </span>
                     </div>
-                    <div className="flex items-baseline gap-1 mt-0.5">
-                      <span className="text-base font-black text-slate-900 leading-tight">
+                    <div className="flex items-baseline gap-1.5 mt-0.5">
+                      <motion.span
+                        key={previewGrandTotal}
+                        initial={{ y: -4, opacity: 0.7 }}
+                        animate={{ y: 0, opacity: 1 }}
+                        transition={{ duration: 0.18 }}
+                        className="text-lg font-black text-white leading-tight tracking-tight"
+                      >
                         {formatCurrency(previewGrandTotal)}
-                      </span>
+                      </motion.span>
                       {previewGstEnabled && previewGstPercentage > 0 && (
                         <span className="text-[10px] text-slate-400 font-semibold">
                           incl. {previewGstPercentage}% GST
@@ -1030,27 +1067,26 @@ const CustomerMenuContent = () => {
                     </div>
                   </div>
                 </div>
-
-                {/* Pay at Counter Note */}
               </div>
 
-              {/* Right/Bottom: View Details Drawer & Place Order CTA */}
+              {/* Right: View Cart Drawer & Floating Place Order CTA */}
               <div className="flex items-center gap-2 w-full sm:w-auto">
                 <button
                   type="button"
                   disabled={isOrderingDisabled}
                   onClick={() => setIsCartOpen(true)}
-                  className="flex-1 sm:flex-initial py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="flex-1 sm:flex-initial py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <FiShoppingBag className="w-3.5 h-3.5" />
-                  <span>View Details</span>
+                  <span>View Cart</span>
                 </button>
 
                 <button
                   type="button"
                   disabled={isOrderingDisabled}
                   onClick={() => handlePlaceOrder()}
-                  className="flex-1 sm:flex-initial py-2.5 px-6 rounded-xl bg-[#16A34A] hover:bg-[#15803d] text-white font-extrabold text-xs shadow-md shadow-emerald-600/25 flex items-center justify-center gap-2 active:scale-95 transition-all cursor-pointer disabled:opacity-60 disabled:pointer-events-none"
+                  style={{ backgroundColor: brandColor }}
+                  className="flex-1 sm:flex-initial py-2.5 px-6 rounded-xl text-white font-extrabold text-xs shadow-lg flex items-center justify-center gap-2 hover:brightness-105 active:scale-95 transition-all cursor-pointer disabled:opacity-60 disabled:pointer-events-none"
                 >
                   {isPlacingOrder ? (
                     <>
@@ -1241,7 +1277,8 @@ const CustomerMenuContent = () => {
         isOpen={isNoActiveOrderOpen}
         onClose={() => setIsNoActiveOrderOpen(false)}
       />
-    </div>
+      </div>
+    </MotionConfig>
   );
 };
 

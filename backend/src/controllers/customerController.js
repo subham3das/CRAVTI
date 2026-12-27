@@ -24,6 +24,7 @@ export const getCustomerMenu = asyncHandler(async (req, res) => {
     table: queryTable,
     guestId,
     deviceId,
+    sessionId: querySessionId,
     token,
     qrToken: queryQrToken,
   } = req.query;
@@ -31,8 +32,9 @@ export const getCustomerMenu = asyncHandler(async (req, res) => {
   const resolvedSlug = paramSlug || querySlug || slug || restaurantId || '';
   const resolvedTable = tableId || tableNumber || tableIdentifier || queryTableId || queryTable || '';
   const resolvedToken = token || queryQrToken || '';
+  const resolvedSessionId = querySessionId || req.headers['x-session-id'] || '';
 
-  const data = await getCustomerMenuService(resolvedSlug, resolvedTable, guestId, deviceId, resolvedToken);
+  const data = await getCustomerMenuService(resolvedSlug, resolvedTable, guestId, deviceId, resolvedToken, resolvedSessionId);
   const message =
     !data.menuItems || data.menuItems.length === 0
       ? 'Menu is currently unavailable.'

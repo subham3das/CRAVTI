@@ -48,18 +48,20 @@ export const CustomerItemModal = ({
           transition={{ type: 'spring', damping: 28, stiffness: 300 }}
           className="relative bg-white w-full max-w-md rounded-t-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col z-10"
         >
-          {/* Close Handle / Button */}
+          {/* Top Drag Handle + Close Button */}
+          <div className="absolute top-2 left-1/2 -translate-x-1/2 w-10 h-1 rounded-full bg-white/70 z-20" />
           <div className="absolute top-3 right-3 z-20">
             <button
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-slate-900/50 hover:bg-slate-900/70 text-white flex items-center justify-center backdrop-blur-md transition-colors"
+              aria-label="Close item details"
+              className="w-9 h-9 rounded-full bg-slate-900/55 hover:bg-slate-900/75 text-white flex items-center justify-center backdrop-blur-md transition-colors cursor-pointer"
             >
               <FiX className="w-4 h-4" />
             </button>
           </div>
 
           {/* Large Hero Image */}
-          <div className="h-56 w-full relative bg-slate-100 shrink-0">
+          <div className="h-64 w-full relative bg-slate-100 shrink-0">
             <ImageWithFallback
               src={getImageUrl(item?.image)}
               alt={item?.itemName}

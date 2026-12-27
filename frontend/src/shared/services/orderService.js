@@ -3,7 +3,7 @@ import { api, publicApi } from './api';
 /**
  * Public Customer Ordering APIs (No authentication headers, no cookies)
  */
-export const fetchCustomerMenuApi = (restaurantSlug, tableId, guestId, deviceId, token = '') => {
+export const fetchCustomerMenuApi = (restaurantSlug, tableId, guestId, deviceId, token = '', sessionId = '') => {
   const url = tableId
     ? `/order/menu/${restaurantSlug}/${tableId}`
     : `/order/menu/${restaurantSlug}`;
@@ -12,6 +12,7 @@ export const fetchCustomerMenuApi = (restaurantSlug, tableId, guestId, deviceId,
   if (guestId) params.guestId = guestId;
   if (deviceId) params.deviceId = deviceId;
   if (token) params.token = token;
+  if (sessionId) params.sessionId = sessionId;
 
   return publicApi.get(url, { params }).then((r) => r.data);
 };
@@ -22,10 +23,10 @@ export const fetchCustomerCategoriesApi = (restaurantSlug) =>
 export const fetchCustomerMenuItemsApi = (restaurantSlug, params = {}) =>
   publicApi.get(`/customer/menu-items/${restaurantSlug}`, { params }).then((r) => r.data);
 
-export const fetchActiveCustomerOrderApi = (restaurantSlug, tableId, guestId, deviceId) =>
+export const fetchActiveCustomerOrderApi = (restaurantSlug, tableId, guestId, deviceId, sessionId = '') =>
   publicApi
     .get(`/order/active-session/${restaurantSlug}/${tableId}`, {
-      params: { guestId, deviceId },
+      params: { guestId, deviceId, ...(sessionId ? { sessionId } : {}) },
     })
     .then((r) => r.data);
 

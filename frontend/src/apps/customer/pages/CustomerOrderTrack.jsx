@@ -26,7 +26,16 @@ import {
 import { CustomerVegBadge } from '../components/CustomerVegBadge';
 import { CustomerFooter } from '../components/CustomerFooter';
 import { formatCurrency } from '../../../shared/utils/formatters';
-import { getTableSession, saveTableSession, saveActiveOrderSession } from '../utils/guestSession';
+import {
+  buildSessionScope,
+  getOrCreateSessionId,
+  getOrCreateGuestId,
+  clearCustomerSession,
+  isOrderTerminalOrExpired,
+  getTableSession,
+  saveTableSession,
+  saveActiveOrderSession,
+} from '../utils/guestSession';
 import { useOrderExitMonitor } from '../hooks/useOrderExitMonitor';
 import toast from 'react-hot-toast';
 import env from '../../../config/env.js';
@@ -72,6 +81,32 @@ export const CustomerOrderTrack = () => {
     return () => clearInterval(timer);
   }, [waiterCooldown]);
 
+  const getOrderScope = (targetOrder = order) => {
+    const slug =
+      (typeof targetOrder?.restaurantId === 'object' ? targetOrder?.restaurantId?.slug : targetOrder?.restaurantSlug) ||
+      getTableSession()?.restaurantSlug ||
+      '';
+    const tbl = targetOrder?.tableNumber || getTableSession()?.tableNumber || '';
+    return buildSessionScope(slug, tbl);
+  };
+
+  const syncTrackedOrderSession = (targetOrder) => {
+    if (!targetOrder) return;
+    const scope = getOrderScope(targetOrder);
+    if (!scope) return;
+
+    const currentSessionId = getOrCreateSessionId(scope);
+    const belongsToThisBrowser =
+      !targetOrder.sessionId || targetOrder.sessionId === currentSessionId;
+    if (!belongsToThisBrowser) return;
+
+    if (isOrderTerminalOrExpired(targetOrder)) {
+      clearCustomerSession(scope);
+    } else {
+      saveActiveOrderSession(targetOrder, scope, currentSessionId);
+    }
+  };
+
   const getEffectiveSlug = () => {
     return (typeof order?.restaurantId === 'object' ? order?.restaurantId?.slug : order?.restaurantSlug) || getTableSession()?.restaurantSlug || '';
   };
@@ -96,11 +131,14 @@ export const CustomerOrderTrack = () => {
     try {
       setIsCallingWaiter(true);
       const slug = getEffectiveSlug();
+      const scope = getOrderScope(order);
       const res = await callWaiterApi({
         orderId: order._id,
         restaurantSlug: slug,
         tableIdentifier: order.tableNumber,
         customerName: order.customerName || 'Guest',
+        sessionId: getOrCreateSessionId(scope),
+        guestId: getOrCreateGuestId(),
       });
       if (res.success) {
         toast.success(res.message || 'Waiter has been notified.');
@@ -121,6 +159,7 @@ export const CustomerOrderTrack = () => {
     try {
       setIsRequestingWater(true);
       const slug = getEffectiveSlug();
+      const scope = getOrderScope(order);
       const res = await requestWaterApi({
         orderId: order._id,
         restaurantSlug: slug,
@@ -129,6 +168,8 @@ export const CustomerOrderTrack = () => {
         quantity,
         price,
         customerName: order.customerName || 'Guest',
+        sessionId: getOrCreateSessionId(scope),
+        guestId: getOrCreateGuestId(),
       });
       if (res.success) {
         toast.success(res.message || 'Water request sent!');
@@ -185,7 +226,6 @@ export const CustomerOrderTrack = () => {
         const res = await fetchCustomerOrderTrackApi(orderId);
         if (isMounted && res.success && res.order) {
           setOrder(res.order);
-          saveActiveOrderSession(res.order);
           if (res.order.restaurantId && typeof res.order.restaurantId === 'object' && res.order.restaurantId.slug) {
             saveTableSession({
               restaurantId: res.order.restaurantId._id,
@@ -194,6 +234,7 @@ export const CustomerOrderTrack = () => {
               tableNumber: res.order.tableNumber,
             });
           }
+          syncTrackedOrderSession(res.order);
         }
       } catch (err) {
         if (isMounted) setError(err.response?.data?.message || 'Order not found');
@@ -223,12 +264,15 @@ export const CustomerOrderTrack = () => {
       if (incomingId && incomingId !== String(orderId)) return;
 
       setOrder((prev) => {
-        if (!prev) return updatedOrder;
+        if (!prev) {
+          syncTrackedOrderSession(updatedOrder);
+          return updatedOrder;
+        }
         const preservedRestaurant =
           typeof prev.restaurantId === 'object' && prev.restaurantId?.slug
             ? prev.restaurantId
             : updatedOrder.restaurantId;
-        return {
+        const merged = {
           ...prev,
           ...updatedOrder,
           restaurantId:
@@ -236,6 +280,8 @@ export const CustomerOrderTrack = () => {
               ? updatedOrder.restaurantId
               : preservedRestaurant,
         };
+        syncTrackedOrderSession(merged);
+        return merged;
       });
     };
 
@@ -249,7 +295,12 @@ export const CustomerOrderTrack = () => {
 
     const handleStatusOnly = (data) => {
       if (data?.status) {
-        setOrder((prev) => (prev ? { ...prev, status: data.status } : prev));
+        setOrder((prev) => {
+          if (!prev) return prev;
+          const next = { ...prev, status: data.status };
+          syncTrackedOrderSession(next);
+          return next;
+        });
       }
     };
 

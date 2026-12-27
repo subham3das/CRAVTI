@@ -33,10 +33,11 @@ import { HTTP_STATUS } from '../constants/index.js';
 
 export const getCustomerMenu = asyncHandler(async (req, res) => {
   const { restaurantSlug, tableId, tableNumber, qrToken: paramToken } = req.params;
-  const { guestId, deviceId, token, qrToken: queryToken, table: queryTable } = req.query;
+  const { guestId, deviceId, sessionId, token, qrToken: queryToken, table: queryTable } = req.query;
   const resolvedTable = tableId || tableNumber || queryTable || '';
   const resolvedToken = paramToken || token || queryToken || '';
-  const data = await getCustomerMenuService(restaurantSlug, resolvedTable, guestId, deviceId, resolvedToken);
+  const resolvedSessionId = sessionId || req.headers['x-session-id'] || '';
+  const data = await getCustomerMenuService(restaurantSlug, resolvedTable, guestId, deviceId, resolvedToken, resolvedSessionId);
 
   const message =
     !data.menuItems || data.menuItems.length === 0
@@ -54,12 +55,14 @@ export const getCustomerMenu = asyncHandler(async (req, res) => {
 
 export const getActiveCustomerOrder = asyncHandler(async (req, res) => {
   const { restaurantSlug, tableId } = req.params;
-  const { guestId, deviceId } = req.query;
+  const { guestId, deviceId, sessionId } = req.query;
+  const resolvedSessionId = sessionId || req.headers['x-session-id'] || '';
   const order = await getActiveCustomerOrderService({
     restaurantSlug,
     tableIdentifier: tableId,
     guestId,
     deviceId,
+    sessionId: resolvedSessionId,
   });
   return sendSuccess(res, 'Active order fetched', { order }, HTTP_STATUS.OK, { order });
 });
@@ -78,13 +81,16 @@ export const calculateOrderPreview = asyncHandler(async (req, res) => {
 });
 
 export const placeOrder = asyncHandler(async (req, res) => {
-  const result = await placeOrderService(req.body);
+  const result = await placeOrderService({
+    ...req.body,
+    sessionId: req.body?.sessionId || req.headers['x-session-id'] || '',
+  });
   return sendSuccess(
     res,
     result.appended ? 'Additional items added to your active order' : 'Order placed successfully',
-    { order: result.order, appended: result.appended, guestId: result.guestId },
+    { order: result.order, appended: result.appended, guestId: result.guestId, sessionId: result.sessionId },
     HTTP_STATUS.CREATED,
-    { order: result.order, appended: result.appended, guestId: result.guestId }
+    { order: result.order, appended: result.appended, guestId: result.guestId, sessionId: result.sessionId }
   );
 });
 
@@ -311,12 +317,14 @@ export const getWaterOptions = asyncHandler(async (req, res) => {
 
 export const callWaiter = asyncHandler(async (req, res) => {
   const { orderId } = req.params;
-  const { restaurantSlug, tableIdentifier, customerName } = req.body;
+  const { restaurantSlug, tableIdentifier, customerName, sessionId, guestId } = req.body;
   const result = await requestWaiterService({
     orderId: orderId || req.body.orderId,
     restaurantSlug,
     tableIdentifier: tableIdentifier || req.body.tableId || req.body.tableNumber,
     customerName,
+    sessionId: sessionId || req.headers['x-session-id'] || '',
+    guestId: guestId || '',
   });
 
   return sendSuccess(res, result.message, result, HTTP_STATUS.OK, result);
@@ -324,7 +332,7 @@ export const callWaiter = asyncHandler(async (req, res) => {
 
 export const requestWater = asyncHandler(async (req, res) => {
   const { orderId } = req.params;
-  const { restaurantSlug, tableIdentifier, productName, quantity, price, customerName } = req.body;
+  const { restaurantSlug, tableIdentifier, productName, quantity, price, customerName, sessionId, guestId } = req.body;
   const result = await requestWaterService({
     orderId: orderId || req.body.orderId,
     restaurantSlug,
@@ -333,6 +341,8 @@ export const requestWater = asyncHandler(async (req, res) => {
     quantity,
     price,
     customerName,
+    sessionId: sessionId || req.headers['x-session-id'] || '',
+    guestId: guestId || '',
   });
 
   return sendSuccess(res, result.message, result, HTTP_STATUS.OK, result);

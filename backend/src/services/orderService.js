@@ -18,6 +18,32 @@ import { validateRestaurantGeofence } from '../utils/geofence.js';
 import { resolveRestaurantTable } from '../utils/tableUtils.js';
 import { calculateBillTotals, buildOrderTaxSnapshot } from '../utils/billCalculator.js';
 
+const ACTIVE_ORDER_STATUSES = ['placed', 'accepted', 'served'];
+const PAID_PAYMENT_STATUSES = ['paid', 'paid_online', 'paid_cash'];
+const SESSION_EXPIRY_MS = 24 * 60 * 60 * 1000; // 24 hours
+
+/**
+ * Strictly isolate customer QR order lookups to the caller's session token (sessionId)
+ * or legacy guestId (only when no sessionId is provided). Never fall back to restaurant+table alone.
+ */
+export const buildCustomerSessionFilter = ({ sessionId = '', guestId = '' } = {}) => {
+  const cleanSessionId = typeof sessionId === 'string' ? sessionId.trim() : '';
+  const cleanGuestId = typeof guestId === 'string' ? guestId.trim() : '';
+
+  if (cleanSessionId) {
+    return { sessionId: cleanSessionId };
+  }
+  if (cleanGuestId) {
+    return { guestId: cleanGuestId, sessionId: { $in: ['', null] } };
+  }
+  return null;
+};
+
+const getActiveSessionCutoff = () => new Date(Date.now() - SESSION_EXPIRY_MS);
+
+const generateServerSessionId = () =>
+  'ses_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 12);
+
 /**
  * Helper to release table status to 'available' if no other active orders exist on that table
  * Automatically resets occupancy tracking fields
@@ -192,7 +218,7 @@ export const generateReceiptSnapshot = async (orderId) => {
 /**
  * Public Customer Menu + Active Session & Lock Status Detection
  */
-export const getCustomerMenuService = async (restaurantSlug, tableIdentifier = '', guestId = '', deviceId = '', token = '') => {
+export const getCustomerMenuService = async (restaurantSlug, tableIdentifier = '', guestId = '', deviceId = '', token = '', sessionId = '') => {
   if (!restaurantSlug) {
     const error = new Error('Restaurant slug or ID is required');
     error.statusCode = 400;
@@ -352,17 +378,24 @@ export const getCustomerMenuService = async (restaurantSlug, tableIdentifier = '
       };
     });
 
-  // Architectural Rule 1: ONE ACTIVE BILL PER TABLE
-  // Check any active order on this dining table (whether customer scanned before or is joining table)
-  const activeTableOrder = await Order.findOne({
-    restaurantId: restaurant._id,
-    tableId: table._id,
-    status: { $in: ['placed', 'accepted', 'served'] },
-    isDeleted: false,
-  })
-    .select('_id orderNumber status grandTotal subtotal discount tax serviceCharge items paymentStatus paymentMethod createdAt')
-    .sort({ createdAt: -1 })
-    .lean();
+  // Strict QR Customer Session Isolation:
+  // Only resume an active unpaid, non-expired order belonging to THIS customer's sessionId.
+  // Never look up active orders using only restaurant + table.
+  const sessionFilter = buildCustomerSessionFilter({ sessionId, guestId });
+  const activeTableOrder = sessionFilter
+    ? await Order.findOne({
+        restaurantId: restaurant._id,
+        tableId: table._id,
+        ...sessionFilter,
+        status: { $in: ACTIVE_ORDER_STATUSES },
+        paymentStatus: { $nin: PAID_PAYMENT_STATUSES },
+        createdAt: { $gte: getActiveSessionCutoff() },
+        isDeleted: false,
+      })
+        .select('_id orderNumber sessionId guestId status grandTotal subtotal discount tax serviceCharge items paymentStatus paymentMethod createdAt')
+        .sort({ createdAt: -1 })
+        .lean()
+    : null;
 
   let isOrderLocked = false;
   let lockReason = '';
@@ -400,6 +433,8 @@ export const getCustomerMenuService = async (restaurantSlug, tableIdentifier = '
       ? {
           _id: activeTableOrder._id,
           orderNumber: activeTableOrder.orderNumber,
+          sessionId: activeTableOrder.sessionId || '',
+          guestId: activeTableOrder.guestId || '',
           status: activeTableOrder.status,
           grandTotal: activeTableOrder.grandTotal,
           subtotal: activeTableOrder.subtotal,
@@ -418,9 +453,12 @@ export const getCustomerMenuService = async (restaurantSlug, tableIdentifier = '
 };
 
 /**
- * Check if a customer has an active order on a table
+ * Check if THIS customer session has an active order on a table (strictly session-isolated)
  */
-export const getActiveCustomerOrderService = async ({ restaurantSlug, tableIdentifier, guestId, deviceId }) => {
+export const getActiveCustomerOrderService = async ({ restaurantSlug, tableIdentifier, guestId = '', deviceId = '', sessionId = '' }) => {
+  const sessionFilter = buildCustomerSessionFilter({ sessionId, guestId });
+  if (!sessionFilter) return null;
+
   const restaurant = await Restaurant.findOne({ slug: restaurantSlug.toLowerCase() })
     .select('_id slug restaurantName')
     .lean();
@@ -432,7 +470,10 @@ export const getActiveCustomerOrderService = async ({ restaurantSlug, tableIdent
   const query = {
     restaurantId: restaurant._id,
     tableId: table._id,
-    status: { $in: ['placed', 'accepted', 'served'] },
+    ...sessionFilter,
+    status: { $in: ACTIVE_ORDER_STATUSES },
+    paymentStatus: { $nin: PAID_PAYMENT_STATUSES },
+    createdAt: { $gte: getActiveSessionCutoff() },
     isDeleted: false,
   };
 
@@ -553,24 +594,37 @@ export const placeOrderService = async (payload) => {
     throw error;
   }
 
-  // Check One Active Bill Per Table
+  // Strict QR Customer Session Isolation:
+  // Only append to an active order that belongs to THIS customer session.
+  // Never silently attach a new customer to another customer's order on the same table.
+  const incomingSessionId = typeof sessionId === 'string' ? sessionId.trim() : '';
+  const effectiveSessionId = incomingSessionId || generateServerSessionId();
+  const sessionFilter = buildCustomerSessionFilter({ sessionId: incomingSessionId, guestId });
+
   let existingActiveTableOrder = null;
   const targetOrderId = payload.orderId || payload.activeOrderId;
-  if (targetOrderId && mongoose.Types.ObjectId.isValid(targetOrderId)) {
+  if (sessionFilter && targetOrderId && mongoose.Types.ObjectId.isValid(targetOrderId)) {
     existingActiveTableOrder = await Order.findOne({
       _id: targetOrderId,
       restaurantId: restaurant._id,
-      status: { $in: ['placed', 'accepted', 'served'] },
+      tableId: table._id,
+      ...sessionFilter,
+      status: { $in: ACTIVE_ORDER_STATUSES },
+      paymentStatus: { $nin: PAID_PAYMENT_STATUSES },
+      createdAt: { $gte: getActiveSessionCutoff() },
       isDeleted: false,
     });
   }
-  if (!existingActiveTableOrder) {
+  if (!existingActiveTableOrder && incomingSessionId) {
     existingActiveTableOrder = await Order.findOne({
       restaurantId: restaurant._id,
       tableId: table._id,
-      status: { $in: ['placed', 'accepted', 'served'] },
+      sessionId: incomingSessionId,
+      status: { $in: ACTIVE_ORDER_STATUSES },
+      paymentStatus: { $nin: PAID_PAYMENT_STATUSES },
+      createdAt: { $gte: getActiveSessionCutoff() },
       isDeleted: false,
-    });
+    }).sort({ createdAt: -1 });
   }
 
   // If table order has been completed or paid, block appending to closed bill
@@ -697,7 +751,7 @@ export const placeOrderService = async (payload) => {
       console.warn('Socket notification error:', socketErr.message);
     }
 
-    return { order: existingActiveTableOrder, appended: true, guestId };
+    return { order: existingActiveTableOrder, appended: true, guestId, sessionId: existingActiveTableOrder.sessionId || effectiveSessionId };
   }
 
   // =========================================================================
@@ -722,7 +776,7 @@ export const placeOrderService = async (payload) => {
     tableNumber: table.tableNumber,
     guestId,
     deviceId: deviceId || '',
-    sessionId: sessionId || '',
+    sessionId: effectiveSessionId,
     orderNumber,
     items: validatedNewItems,
     ...taxSnapshot,
@@ -754,7 +808,7 @@ export const placeOrderService = async (payload) => {
       {
         $set: {
           deviceId: deviceId || 'unknown_device',
-          sessionId: sessionId || 'session_default',
+          sessionId: effectiveSessionId,
           customerName: customerName?.trim() || 'Guest',
           customerPhone: customerPhone?.trim() || '',
           activeOrder: order._id,
@@ -770,10 +824,12 @@ export const placeOrderService = async (payload) => {
 
   // Automatic Table Occupancy: Available -> Occupied
   table.status = 'occupied';
-  table.occupiedAt = new Date();
+  if (!table.occupiedAt) {
+    table.occupiedAt = new Date();
+  }
   table.vacatedAt = null;
   table.currentOrderId = order._id;
-  table.currentGuestSessionId = guestId;
+  table.currentGuestSessionId = effectiveSessionId;
   await table.save();
   emitToTable(table._id, 'table-updated', {
     tableId: table._id,
@@ -801,7 +857,7 @@ export const placeOrderService = async (payload) => {
     console.warn('Socket notification error:', socketErr.message);
   }
 
-  return { order, appended: false, guestId };
+  return { order, appended: false, guestId, sessionId: effectiveSessionId };
 };
 
 /**
@@ -1286,18 +1342,21 @@ export const getWaterOptionsService = async (restaurantSlug) => {
 /**
  * Call Waiter Service Request
  */
-export const requestWaiterService = async ({ orderId, restaurantSlug, tableIdentifier, customerName }) => {
+export const requestWaiterService = async ({ orderId, restaurantSlug, tableIdentifier, customerName, sessionId = '', guestId = '' }) => {
+  const sessionFilter = buildCustomerSessionFilter({ sessionId, guestId });
   let order = null;
 
   if (orderId && mongoose.Types.ObjectId.isValid(orderId)) {
     order = await Order.findOne({
       _id: orderId,
-      status: { $in: ['placed', 'accepted', 'served'] },
+      ...(sessionFilter || {}),
+      status: { $in: ACTIVE_ORDER_STATUSES },
+      paymentStatus: { $nin: PAID_PAYMENT_STATUSES },
       isDeleted: false,
     });
   }
 
-  if (!order && restaurantSlug && tableIdentifier) {
+  if (!order && restaurantSlug && tableIdentifier && sessionFilter) {
     const restaurant = await Restaurant.findOne({ slug: restaurantSlug.toLowerCase() }).select('_id');
     if (restaurant) {
       const table = await resolveRestaurantTable(restaurant._id, tableIdentifier);
@@ -1305,7 +1364,10 @@ export const requestWaiterService = async ({ orderId, restaurantSlug, tableIdent
         order = await Order.findOne({
           restaurantId: restaurant._id,
           tableId: table._id,
-          status: { $in: ['placed', 'accepted', 'served'] },
+          ...sessionFilter,
+          status: { $in: ACTIVE_ORDER_STATUSES },
+          paymentStatus: { $nin: PAID_PAYMENT_STATUSES },
+          createdAt: { $gte: getActiveSessionCutoff() },
           isDeleted: false,
         }).sort({ createdAt: -1 });
       }
@@ -1410,13 +1472,19 @@ export const requestWaterService = async ({
   quantity = 1,
   price,
   customerName = 'Guest',
+  sessionId = '',
+  guestId = '',
 }) => {
+  const sessionFilter = buildCustomerSessionFilter({ sessionId, guestId });
+  const effectiveSessionId = (typeof sessionId === 'string' && sessionId.trim()) || generateServerSessionId();
   let order = null;
 
   if (orderId && mongoose.Types.ObjectId.isValid(orderId)) {
     order = await Order.findOne({
       _id: orderId,
-      status: { $in: ['placed', 'accepted', 'served'] },
+      ...(sessionFilter || {}),
+      status: { $in: ACTIVE_ORDER_STATUSES },
+      paymentStatus: { $nin: PAID_PAYMENT_STATUSES },
       isDeleted: false,
     });
   }
@@ -1436,18 +1504,21 @@ export const requestWaterService = async ({
 
     if (restaurant) {
       table = await resolveRestaurantTable(restaurant._id, tableIdentifier);
-      if (table) {
+      if (table && sessionFilter) {
         order = await Order.findOne({
           restaurantId: restaurant._id,
           tableId: table._id,
-          status: { $in: ['placed', 'accepted', 'served'] },
+          ...sessionFilter,
+          status: { $in: ACTIVE_ORDER_STATUSES },
+          paymentStatus: { $nin: PAID_PAYMENT_STATUSES },
+          createdAt: { $gte: getActiveSessionCutoff() },
           isDeleted: false,
         }).sort({ createdAt: -1 });
       }
     }
   }
 
-  // If table has no order yet, create initial table dining order so request is never dropped
+  // If this session has no order yet, create an isolated order for this customer session
   if (!order) {
     if (restaurant && table) {
       const nextOrderNum = await getNextOrderNumber();
@@ -1455,6 +1526,8 @@ export const requestWaterService = async ({
         restaurantId: restaurant._id,
         tableId: table._id,
         tableNumber: table.tableNumber,
+        guestId: (typeof guestId === 'string' && guestId.trim()) || ('gst_' + Date.now().toString(36) + Math.random().toString(36).substring(2, 7)),
+        sessionId: effectiveSessionId,
         orderNumber: nextOrderNum,
         customerName: customerName || 'Guest',
         status: 'placed',
