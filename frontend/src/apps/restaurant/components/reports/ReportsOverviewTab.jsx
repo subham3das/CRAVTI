@@ -242,7 +242,7 @@ export const ReportsOverviewTab = ({ sharedCache, onSwitchTab }) => {
 
       {/* 6 KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
-        <Card className="p-4 bg-white border border-slate-100 hover:border-slate-200 transition-all shadow-2xs">
+        <Card padding="p-4" className="bg-white border border-slate-100 hover:border-slate-200 transition-all shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Revenue</span>
             <FiDollarSign className="w-4 h-4 text-[#16A34A]" />
@@ -253,7 +253,7 @@ export const ReportsOverviewTab = ({ sharedCache, onSwitchTab }) => {
           <span className="text-[10px] text-slate-400 mt-1 block">Completed orders</span>
         </Card>
 
-        <Card className="p-4 bg-white border border-slate-100 hover:border-slate-200 transition-all shadow-2xs">
+        <Card padding="p-4" className="bg-white border border-slate-100 hover:border-slate-200 transition-all shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Orders Today</span>
             <FiActivity className="w-4 h-4 text-emerald-600" />
@@ -264,7 +264,7 @@ export const ReportsOverviewTab = ({ sharedCache, onSwitchTab }) => {
           <span className="text-[10px] text-slate-400 mt-1 block">Placed today</span>
         </Card>
 
-        <Card className="p-4 bg-white border border-slate-100 hover:border-slate-200 transition-all shadow-2xs">
+        <Card padding="p-4" className="bg-white border border-slate-100 hover:border-slate-200 transition-all shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Orders This Week</span>
             <FiCalendar className="w-4 h-4 text-blue-600" />
@@ -275,7 +275,7 @@ export const ReportsOverviewTab = ({ sharedCache, onSwitchTab }) => {
           <span className="text-[10px] text-slate-400 mt-1 block">Completed this week</span>
         </Card>
 
-        <Card className="p-4 bg-white border border-slate-100 hover:border-slate-200 transition-all shadow-2xs">
+        <Card padding="p-4" className="bg-white border border-slate-100 hover:border-slate-200 transition-all shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Orders This Month</span>
             <FiCalendar className="w-4 h-4 text-indigo-600" />
@@ -286,7 +286,7 @@ export const ReportsOverviewTab = ({ sharedCache, onSwitchTab }) => {
           <span className="text-[10px] text-slate-400 mt-1 block">Current month</span>
         </Card>
 
-        <Card className="p-4 bg-white border border-slate-100 hover:border-slate-200 transition-all shadow-2xs">
+        <Card padding="p-4" className="bg-white border border-slate-100 hover:border-slate-200 transition-all shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Avg Order Value</span>
             <FiTrendingUp className="w-4 h-4 text-purple-600" />
@@ -297,7 +297,7 @@ export const ReportsOverviewTab = ({ sharedCache, onSwitchTab }) => {
           <span className="text-[10px] text-slate-400 mt-1 block">Average bill size</span>
         </Card>
 
-        <Card className="p-4 bg-white border border-slate-100 hover:border-slate-200 transition-all shadow-2xs">
+        <Card padding="p-4" className="bg-white border border-slate-100 hover:border-slate-200 transition-all shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Orders</span>
             <FiShoppingBag className="w-4 h-4 text-amber-600" />
@@ -311,7 +311,7 @@ export const ReportsOverviewTab = ({ sharedCache, onSwitchTab }) => {
 
       {/* Revenue Trend Chart + Top Performers */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-2 p-5 bg-white border border-slate-100 space-y-4">
+        <Card padding="p-5 space-y-4" className="lg:col-span-2 bg-white border border-slate-100">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
@@ -391,7 +391,7 @@ export const ReportsOverviewTab = ({ sharedCache, onSwitchTab }) => {
 
         {/* Top Selling Item & Category */}
         <div className="space-y-4">
-          <Card className="p-5 bg-white border border-slate-100 space-y-3">
+          <Card padding="p-5 space-y-3" className="bg-white border border-slate-100">
             <div className="flex items-center justify-between">
               <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
                 <FiAward className="w-4 h-4 text-amber-500" />
@@ -414,7 +414,7 @@ export const ReportsOverviewTab = ({ sharedCache, onSwitchTab }) => {
             )}
           </Card>
 
-          <Card className="p-5 bg-white border border-slate-100 space-y-3">
+          <Card padding="p-5 space-y-3" className="bg-white border border-slate-100">
             <div className="flex items-center justify-between">
               <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
                 <FiPieChart className="w-4 h-4 text-purple-600" />
@@ -461,7 +461,7 @@ export const ReportsOverviewTab = ({ sharedCache, onSwitchTab }) => {
       {/* QR Orders vs Manual Orders + Payment Method Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* QR vs Manual Orders */}
-        <Card className="p-5 bg-white border border-slate-100 space-y-4">
+        <Card padding="p-5 space-y-4" className="bg-white border border-slate-100">
           <div>
             <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
               <MdQrCode2 className="w-4 h-4 text-[#16A34A]" />
@@ -515,7 +515,7 @@ export const ReportsOverviewTab = ({ sharedCache, onSwitchTab }) => {
         </Card>
 
         {/* Payment Method Breakdown */}
-        <Card className="p-5 bg-white border border-slate-100 space-y-4">
+        <Card padding="p-5 space-y-4" className="bg-white border border-slate-100">
           <div>
             <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
               <FiCreditCard className="w-4 h-4 text-purple-600" />

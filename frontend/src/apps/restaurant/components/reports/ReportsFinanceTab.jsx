@@ -264,7 +264,7 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
 
       {/* Financial Summary KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
-        <Card className="p-4 bg-white border border-slate-100 shadow-2xs">
+        <Card padding="p-4" className="bg-white border border-slate-100 shadow-2xs">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Revenue</span>
           <p className="text-lg sm:text-xl font-black text-slate-900 mt-1.5 font-display">
             {formatCurrency(revenueVal)}
@@ -272,7 +272,7 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
           <span className="text-[10px] text-slate-400 mt-1 block">This month completed</span>
         </Card>
 
-        <Card className="p-4 bg-white border border-slate-100 shadow-2xs">
+        <Card padding="p-4" className="bg-white border border-slate-100 shadow-2xs">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">GST / Taxes</span>
           <p className="text-lg sm:text-xl font-black text-slate-900 mt-1.5 font-display">
             {formatCurrency(gstVal)}
@@ -282,7 +282,7 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
           </span>
         </Card>
 
-        <Card className="p-4 bg-white border border-slate-100 shadow-2xs">
+        <Card padding="p-4" className="bg-white border border-slate-100 shadow-2xs">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Service Charge</span>
           <p className="text-lg sm:text-xl font-black text-slate-900 mt-1.5 font-display">
             {serviceChargeLabel}
@@ -292,7 +292,7 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
           </span>
         </Card>
 
-        <Card className="p-4 bg-white border border-slate-100 shadow-2xs">
+        <Card padding="p-4" className="bg-white border border-slate-100 shadow-2xs">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Discounts</span>
           <p className="text-lg sm:text-xl font-black text-rose-600 mt-1.5 font-display">
             {formatCurrency(discountsVal)}
@@ -302,7 +302,7 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
           </span>
         </Card>
 
-        <Card className="p-4 bg-white border border-slate-100 shadow-2xs">
+        <Card padding="p-4" className="bg-white border border-slate-100 shadow-2xs">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Profit</span>
           <p
             className={`text-lg sm:text-xl font-black mt-1.5 font-display ${
@@ -314,7 +314,7 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
           <span className="text-[10px] text-slate-400 mt-1 block">Selling − Cost</span>
         </Card>
 
-        <Card className="p-4 bg-white border border-slate-100 shadow-2xs">
+        <Card padding="p-4" className="bg-white border border-slate-100 shadow-2xs">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Profit Margin</span>
           <p className="text-lg sm:text-xl font-black text-slate-900 mt-1.5 font-display">
             {profitSummary.profitMargin || 0}%
@@ -326,7 +326,7 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
       {/* Cost vs Selling Price + Payment Method Totals + Subscription */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Cost vs Selling Price */}
-        <Card className="p-5 bg-white border border-slate-100 space-y-4">
+        <Card padding="p-5 h-full flex flex-col gap-4" className="bg-white border border-slate-100">
           <div>
             <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
               <FiTrendingUp className="w-4 h-4 text-[#16A34A]" />
@@ -335,7 +335,7 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
             <p className="text-xs text-slate-400">Completed orders comparison (this month)</p>
           </div>
 
-          <div className="space-y-3 text-xs">
+          <div className="space-y-3 text-xs flex-1 flex flex-col justify-center">
             <div className="space-y-1">
               <div className="flex justify-between font-bold text-slate-700">
                 <span>Selling Price Revenue</span>
@@ -372,7 +372,7 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
         </Card>
 
         {/* Payment Method Totals */}
-        <Card className="p-5 bg-white border border-slate-100 space-y-4">
+        <Card padding="p-5 h-full flex flex-col gap-4" className="bg-white border border-slate-100">
           <div>
             <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
               <FiCreditCard className="w-4 h-4 text-purple-600" />
@@ -382,11 +382,11 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
           </div>
 
           {methods.length === 0 ? (
-            <div className="py-8 text-center text-slate-400 text-xs">
+            <div className="py-8 text-center text-slate-400 text-xs flex-1 flex items-center justify-center">
               No payment method totals recorded yet.
             </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-3 flex-1">
               {methods.map((m, idx) => {
                 const colors = ['bg-emerald-600', 'bg-indigo-600', 'bg-blue-500', 'bg-amber-500'];
                 return (
@@ -408,16 +408,16 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
           )}
         </Card>
 
-        {/* Subscription & Wallet Snapshot (from Finance.jsx) */}
-        <Card className="p-5 bg-white border border-slate-100 flex flex-col justify-between space-y-4">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
+        {/* Active Plan Card (Plan, Days Left, Renew) */}
+        <Card padding="p-5 h-full flex flex-col justify-between gap-5" className="bg-white border border-slate-100">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
               <h3 className="font-extrabold text-sm text-slate-900 flex items-center gap-2">
-                <FiZap className="w-4 h-4 text-indigo-600" />
-                Plan &amp; Balances
+                <FiZap className="w-4 h-4 text-indigo-600 shrink-0" />
+                Active Plan
               </h3>
               <span
-                className={`px-2 py-0.5 text-[10px] font-bold uppercase rounded-md ${
+                className={`px-2 py-0.5 text-[10px] font-bold uppercase rounded-md shrink-0 ${
                   subscription.status === 'active'
                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
                     : 'bg-blue-50 text-blue-700 border border-blue-100'
@@ -427,32 +427,41 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
               </span>
             </div>
 
-            <div className="space-y-2 text-xs">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Current Plan</span>
-                <span className="font-bold text-slate-900">{subscription.planName || 'Free Trial'}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Lifetime Net Earnings</span>
-                <span className="font-bold text-slate-900">{formatCurrency(wallet.lifetimeEarnings || 0)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Completed Balance</span>
-                <span className="font-bold text-[#16A34A]">{formatCurrency(wallet.settledBalance || 0)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-500">Pending Balance</span>
-                <span className="font-bold text-amber-600">{formatCurrency(wallet.pendingBalance || 0)}</span>
-              </div>
+            <div className="space-y-1">
+              <p className="text-xl font-black text-slate-900 font-display">
+                {subscription.planName || 'Free Trial'}
+              </p>
+              {(() => {
+                const rawDays =
+                  subscription.daysRemaining ??
+                  subscription.trialDaysRemaining ??
+                  null;
+                const daysLeft =
+                  typeof rawDays === 'number' && Number.isFinite(rawDays)
+                    ? Math.max(0, Math.floor(rawDays))
+                    : null;
+
+                if (daysLeft === null) {
+                  return <p className="text-xs font-semibold text-slate-400">Active subscription</p>;
+                }
+                if (daysLeft === 0) {
+                  return <p className="text-xs font-bold text-rose-600">Expired</p>;
+                }
+                return (
+                  <p className={`text-xs font-bold ${daysLeft <= 7 ? 'text-amber-600' : 'text-[#16A34A]'}`}>
+                    {daysLeft} {daysLeft === 1 ? 'day' : 'days'} left
+                  </p>
+                );
+              })()}
             </div>
           </div>
 
           <button
             type="button"
             onClick={() => navigate(restaurantPath('/subscription'))}
-            className="w-full py-2 px-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold transition cursor-pointer"
+            className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer"
           >
-            Manage Subscription
+            Renew
           </button>
         </Card>
       </div>
@@ -469,7 +478,7 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
             { label: 'Weekly Report', data: weeklyReport, extra: `${weeklyReport.orders || 0} orders` },
             { label: 'Monthly Report', data: monthlyReport, extra: `GST: ${formatCurrency(monthlySummary.taxes || 0)}` },
           ].map((row) => (
-            <Card key={row.label} className="p-4 bg-white border border-slate-100 space-y-2">
+            <Card key={row.label} padding="p-4 space-y-2" className="bg-white border border-slate-100">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-extrabold text-slate-800">{row.label}</span>
                 <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-[#16A34A]">
@@ -516,7 +525,7 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
 
         {/* Sub-tab 1: Counter Payment Records */}
         {subTab === 'records' && (
-          <Card className="p-5 bg-white border border-slate-100 space-y-4">
+          <Card padding="p-5 space-y-4" className="bg-white border border-slate-100">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
               <div>
                 <h3 className="font-extrabold text-sm text-slate-900">Recent Payment Transactions</h3>
