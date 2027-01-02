@@ -14,6 +14,19 @@ import { isRestaurantPath } from '../../../shared/utils/appPaths';
 
 const AuthContext = createContext(null);
 
+const isJwtExpired = (token) => {
+  if (!token || typeof token !== 'string') return true;
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return false;
+    const payload = JSON.parse(atob(parts[1]));
+    if (!payload.exp) return false;
+    return Date.now() >= (payload.exp - 10) * 1000;
+  } catch {
+    return false;
+  }
+};
+
 export const AuthProvider = ({ children }) => {
   const { pathname } = useLocation();
   const onRestaurantRoute = isRestaurantPath(pathname);
@@ -67,6 +80,23 @@ export const AuthProvider = ({ children }) => {
         );
 
         if (restoredUser && restoredToken) {
+          const tokenExpired = isJwtExpired(restoredToken);
+          if (tokenExpired) {
+            const isOnline = await networkMonitor.verifyConnectivity();
+            if (isOnline) {
+              console.warn('[SESSION_TRACE] SQLite token expired while online -> clearing session cleanly');
+              localStorage.removeItem('restaurantAccessToken');
+              localStorage.removeItem('restaurantRefreshToken');
+              localStorage.removeItem('craviti_token');
+              localStorage.removeItem('craviti_user');
+              await clearDesktopAuthCache();
+              setUser(null);
+              setRestaurant(null);
+              setLoading(false);
+              return;
+            }
+          }
+
           if (!token) {
             localStorage.setItem('restaurantAccessToken', restoredToken);
             localStorage.setItem('craviti_token', restoredToken);
@@ -157,7 +187,7 @@ export const AuthProvider = ({ children }) => {
         localStorage.removeItem('restaurantRefreshToken');
         localStorage.removeItem('craviti_token');
         if (isDesktopApp()) {
-          clearDesktopAuthCache();
+          await clearDesktopAuthCache();
         }
         setUser(null);
         setRestaurant(null);

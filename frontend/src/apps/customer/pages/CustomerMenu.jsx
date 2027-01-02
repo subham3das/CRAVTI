@@ -63,6 +63,11 @@ import {
   getActiveOrderSession,
   isOrderTerminalOrExpired,
 } from '../utils/guestSession';
+import {
+  buildInitCacheKey,
+  getCustomerInitCache,
+  setCustomerInitCache,
+} from '../utils/customerInitCache';
 import { formatCurrency } from '../../../shared/utils/formatters';
 import toast from 'react-hot-toast';
 
@@ -84,6 +89,20 @@ const CustomerMenuContent = () => {
     () => buildSessionScope(restaurantSlug, activeTable),
     [restaurantSlug, activeTable]
   );
+  const sessionId = useMemo(
+    () => getOrCreateSessionId(sessionScope),
+    [sessionScope]
+  );
+  const initKey = useMemo(
+    () => buildInitCacheKey(sessionScope, sessionId),
+    [sessionScope, sessionId]
+  );
+  const initialCacheRef = useRef(undefined);
+  if (initialCacheRef.current === undefined) {
+    initialCacheRef.current = initKey ? getCustomerInitCache(initKey) : null;
+  }
+  const initialCache = initialCacheRef.current;
+  const initialMenu = initialCache?.menuPayload || null;
 
   const {
     cart,
@@ -99,36 +118,97 @@ const CustomerMenuContent = () => {
     grandTotal,
   } = useCustomerCart();
 
-  const [restaurant, setRestaurant] = useState(null);
-  const [table, setTable] = useState(null);
-  const [categories, setCategories] = useState([]);
-  const [menuItems, setMenuItems] = useState([]);
-  const [activeOrder, setActiveOrder] = useState(null);
-  const [settings, setSettings] = useState(null);
-  const [isOrderLocked, setIsOrderLocked] = useState(false);
-  const [waitingForPayment, setWaitingForPayment] = useState(false);
+  const [restaurant, setRestaurant] = useState(() => initialMenu?.restaurant || null);
+  const [table, setTable] = useState(() => initialMenu?.table || null);
+  const [categories, setCategories] = useState(() => initialMenu?.categories || []);
+  const [menuItems, setMenuItems] = useState(() => initialMenu?.menuItems || []);
+  const [activeOrder, setActiveOrder] = useState(() => initialMenu?.activeOrder || null);
+  const [settings, setSettings] = useState(() => initialMenu?.settings || null);
+  const [isOrderLocked, setIsOrderLocked] = useState(() => Boolean(initialMenu?.isOrderLocked));
+  const [waitingForPayment, setWaitingForPayment] = useState(() => Boolean(initialMenu?.waitingForPayment));
   const [dismissActivePrompt, setDismissActivePrompt] = useState(
-    () => typeof window !== 'undefined' && window.location.search.includes('add_more')
+    () =>
+      Boolean(initialCache?.dismissActivePrompt) ||
+      (typeof window !== 'undefined' && window.location.search.includes('add_more'))
   );
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !initialMenu);
   const [error, setError] = useState(null);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
-  const [showWelcome, setShowWelcome] = useState(true);
-  const handleWelcomeComplete = useCallback(() => setShowWelcome(false), []);
+  const [showWelcome, setShowWelcome] = useState(() => !initialCache?.welcomeShown);
+  const handleWelcomeComplete = useCallback(() => {
+    setShowWelcome(false);
+    if (initKey) {
+      setCustomerInitCache(initKey, { welcomeShown: true });
+    }
+  }, [initKey]);
   const brandColor = restaurant?.brandColor || '#16A34A';
 
-  // QR Geofencing validation (gates initial menu load + revalidates every 30s)
+  const loadedInitKeyRef = useRef(initialMenu ? initKey : null);
+  const prevInitKeyRef = useRef(initKey);
+
+  // QR Geofencing validation (runs once per session + revalidates silently every 30s)
   const geofence = useCustomerGeofence({
     restaurantSlug,
     enabled: Boolean(restaurantSlug),
+    sessionKey: initKey,
   });
+
+  // Mark welcome screen shown once displayed after entering menu so rapid navigation never replays it
+  useEffect(() => {
+    if (showWelcome && geofence.hasEnteredMenu && initKey) {
+      setCustomerInitCache(initKey, { welcomeShown: true });
+    }
+  }, [showWelcome, geofence.hasEnteredMenu, initKey]);
 
   // Silently monitor active unpaid QR order location for restaurant staff only
   useOrderExitMonitor(activeOrder);
 
   // Filters & Search
-  const [searchQuery, setSearchQuery] = useState('');
-  const [activeCategory, setActiveCategory] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState(() => initialCache?.uiState?.searchQuery || '');
+  const [activeCategory, setActiveCategory] = useState(() => initialCache?.uiState?.activeCategory || 'ALL');
+
+  // Re-hydrate or reset cleanly if restaurant/table session key changes without unmount
+  useEffect(() => {
+    if (prevInitKeyRef.current === initKey) return;
+    prevInitKeyRef.current = initKey;
+
+    const nextCache = initKey ? getCustomerInitCache(initKey) : null;
+    const nextMenu = nextCache?.menuPayload || null;
+
+    setRestaurant(nextMenu?.restaurant || null);
+    setTable(nextMenu?.table || null);
+    setCategories(nextMenu?.categories || []);
+    setMenuItems(nextMenu?.menuItems || []);
+    setActiveOrder(nextMenu?.activeOrder || null);
+    setSettings(nextMenu?.settings || null);
+    setIsOrderLocked(Boolean(nextMenu?.isOrderLocked));
+    setWaitingForPayment(Boolean(nextMenu?.waitingForPayment));
+    setDismissActivePrompt(
+      Boolean(nextCache?.dismissActivePrompt) ||
+        (typeof window !== 'undefined' && window.location.search.includes('add_more'))
+    );
+    setLoading(!nextMenu);
+    setError(null);
+    setShowWelcome(!nextCache?.welcomeShown);
+    setSearchQuery(nextCache?.uiState?.searchQuery || '');
+    setActiveCategory(nextCache?.uiState?.activeCategory || 'ALL');
+    loadedInitKeyRef.current = nextMenu ? initKey : null;
+  }, [initKey]);
+
+  // Persist dismissed active-order prompt & filter UI state for seamless SPA back navigation
+  useEffect(() => {
+    if (dismissActivePrompt && initKey) {
+      setCustomerInitCache(initKey, { dismissActivePrompt: true });
+    }
+  }, [dismissActivePrompt, initKey]);
+
+  useEffect(() => {
+    if (!initKey) return;
+    if (!searchQuery && activeCategory === 'ALL' && !getCustomerInitCache(initKey)) return;
+    setCustomerInitCache(initKey, {
+      uiState: { searchQuery, activeCategory },
+    });
+  }, [initKey, searchQuery, activeCategory]);
 
   // Modals & Drawers
   const [selectedItem, setSelectedItem] = useState(null);
@@ -245,6 +325,14 @@ const CustomerMenuContent = () => {
           if (res.order.sessionId) setSessionId(res.order.sessionId, sessionScope);
           setActiveOrder(res.order);
           saveActiveOrderSession(res.order, sessionScope, currentSessionId);
+          if (initKey) {
+            const cached = getCustomerInitCache(initKey);
+            if (cached?.menuPayload) {
+              setCustomerInitCache(initKey, {
+                menuPayload: { ...cached.menuPayload, activeOrder: res.order },
+              });
+            }
+          }
         }
         setIsRequestWaterOpen(false);
       } else {
@@ -329,6 +417,9 @@ const CustomerMenuContent = () => {
             !isOrderTerminalOrExpired(activeOrderData) &&
             (!activeOrderData.sessionId || activeOrderData.sessionId === sessionId);
 
+          const resolvedActiveOrder = belongsToThisSession ? activeOrderData : null;
+
+          let didRotateSession = false;
           if (belongsToThisSession) {
             setActiveOrder(activeOrderData);
             saveActiveOrderSession(activeOrderData, sessionScope, sessionId);
@@ -337,9 +428,28 @@ const CustomerMenuContent = () => {
             setActiveOrder(null);
             saveActiveOrderSession(null, sessionScope);
             if (hadStoredOrder) {
+              didRotateSession = true;
               regenerateSessionId(sessionScope);
             }
           }
+
+          if (initKey && !didRotateSession) {
+            loadedInitKeyRef.current = initKey;
+            setCustomerInitCache(initKey, {
+              menuPayload: {
+                restaurant: restaurantData,
+                table: tableData,
+                categories: categoriesData,
+                menuItems: liveItems,
+                settings: settingsData,
+                activeOrder: resolvedActiveOrder,
+                isOrderLocked: orderLocked,
+                waitingForPayment: paymentWaiting,
+                loadedAt: Date.now(),
+              },
+            });
+          }
+
           // Live sync cart items with latest prices and availability
           if (typeof syncCartRef.current === 'function') {
             syncCartRef.current(liveItems);
@@ -347,6 +457,7 @@ const CustomerMenuContent = () => {
         }
       } catch (err) {
         if (!isSilent) {
+          loadedInitKeyRef.current = null;
           const msg =
             err.response?.data?.message ||
             'Unable to load menu. Please scan table QR again or try again.';
@@ -356,14 +467,15 @@ const CustomerMenuContent = () => {
         if (!isSilent) setLoading(false);
       }
     },
-    [restaurantSlug, activeTable, activeToken, sessionScope]
+    [restaurantSlug, activeTable, activeToken, sessionScope, initKey]
   );
 
   useEffect(() => {
-    if (restaurantSlug && activeTable && geofence.status === 'allowed') {
-      loadMenu(false);
-    }
-  }, [loadMenu, restaurantSlug, activeTable, geofence.status]);
+    if (!restaurantSlug || !activeTable || geofence.status !== 'allowed') return;
+    if (loadedInitKeyRef.current === initKey) return;
+    loadedInitKeyRef.current = initKey;
+    loadMenu(false);
+  }, [loadMenu, restaurantSlug, activeTable, geofence.status, initKey]);
 
   // 3. Real-Time Socket.IO Synchronization with Restaurant Panel (shared socket)
   useEffect(() => {
@@ -637,6 +749,14 @@ const CustomerMenuContent = () => {
         setIsCartOpen(false);
         setActiveOrder(res.order);
         saveActiveOrderSession(res.order, sessionScope, savedSessionId);
+        if (initKey) {
+          const cached = getCustomerInitCache(initKey);
+          if (cached?.menuPayload) {
+            setCustomerInitCache(initKey, {
+              menuPayload: { ...cached.menuPayload, activeOrder: res.order },
+            });
+          }
+        }
         setPlacedOrder(res.order);
         toast.success(
           res.appended

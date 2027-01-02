@@ -48,6 +48,8 @@ const isTokenExpired = (token) => {
   }
 };
 
+let isClearingExpiredSession = false;
+
 /**
  * Helper to identify public customer ordering routes
  * Never strips tokens from restaurant admin endpoints (/menu, /orders, /categories, etc.)
@@ -203,6 +205,11 @@ api.interceptors.response.use(
 
         // 3. Genuine Session Expiration: Only logout if retry also failed or token is genuinely missing / expired
         if (originalRequest?._retry || !currentToken || isTokenExpired(currentToken)) {
+          if (isClearingExpiredSession) {
+            return Promise.reject(error);
+          }
+          isClearingExpiredSession = true;
+
           console.error('[Restaurant Auth] Genuine session expiration detected. Logging out.', {
             triggerSource: 'Axios 401 Interceptor',
             url: originalRequest?.url,
@@ -214,8 +221,27 @@ api.interceptors.response.use(
           localStorage.removeItem('craviti_token');
           localStorage.removeItem('craviti_user');
 
+          // CRITICAL (Electron Desktop): clear SQLite auth cache BEFORE redirecting,
+          // otherwise AuthContext re-hydrates the expired token and loops forever.
+          if (typeof window !== 'undefined' && window.cravitiDesktop?.isElectron === true) {
+            try {
+              if (window.cravitiDesktop.auth?.clearSession) {
+                await window.cravitiDesktop.auth.clearSession();
+              } else if (window.cravitiDesktop.bootstrap?.clearAuth) {
+                await window.cravitiDesktop.bootstrap.clearAuth();
+              }
+            } catch (clearErr) {
+              console.warn('[Restaurant Auth] Failed to clear Electron SQLite session:', clearErr?.message);
+            }
+          }
+
+          const loginUrl = restaurantPath('/login');
           toast.error('Session expired. Please log in again.');
-          window.location.href = restaurantPath('/login');
+          if (window.location.pathname !== loginUrl) {
+            window.location.href = loginUrl;
+          } else {
+            isClearingExpiredSession = false;
+          }
         }
         break;
       }

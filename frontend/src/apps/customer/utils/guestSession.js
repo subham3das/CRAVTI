@@ -1,3 +1,5 @@
+import { clearAllCustomerInitCachesForScope } from './customerInitCache';
+
 const SESSION_KEY_PREFIX = 'craviti_session_id';
 const ACTIVE_ORDER_KEY_PREFIX = 'craviti_active_order';
 const LEGACY_ACTIVE_ORDER_KEYS = [
@@ -99,6 +101,7 @@ export const setSessionId = (sessionId, scopeKey = '') => {
 export const regenerateSessionId = (scopeKey = '') => {
   const key = getSessionStorageKey(scopeKey);
   const sessionId = generateUniqueSessionId();
+  clearAllCustomerInitCachesForScope(scopeKey);
   try {
     localStorage.setItem(key, sessionId);
   } catch {
@@ -108,6 +111,7 @@ export const regenerateSessionId = (scopeKey = '') => {
 };
 
 export const clearCustomerSession = (scopeKey = '') => {
+  clearAllCustomerInitCachesForScope(scopeKey);
   try {
     localStorage.removeItem(getActiveOrderStorageKey(scopeKey));
     sessionStorage.removeItem(getActiveOrderStorageKey(scopeKey));

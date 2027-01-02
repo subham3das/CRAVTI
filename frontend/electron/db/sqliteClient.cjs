@@ -2175,15 +2175,6 @@ function getOfflineDashboard({ restaurantId = null } = {}) {
         totalFields: profileFields.length,
         missing: [],
       },
-      settlement: {
-        status: bankStatus,
-        bankVerified: bankStatus === 'approved',
-        kycStatus: bankStatus,
-        bankName: restDoc?.bankDetails?.bankName || '',
-        accountNumberMasked: restDoc?.bankDetails?.accountNumber
-          ? `•••• ${restDoc.bankDetails.accountNumber.slice(-4)}`
-          : '',
-      },
       growth: {
         todayOrders,
         yesterdayOrders,

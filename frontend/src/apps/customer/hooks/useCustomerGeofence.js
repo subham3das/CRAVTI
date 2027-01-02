@@ -4,6 +4,17 @@ import {
   MAX_ACCEPTABLE_ACCURACY_METERS,
   getAcceptableAccuracy,
 } from '../utils/geofenceAccuracy';
+import {
+  getCustomerInitCache,
+  setCustomerInitCache,
+  hasValidGeofenceCache,
+} from '../utils/customerInitCache';
+
+const readCachedGeofence = (sessionKey) => {
+  if (!sessionKey) return null;
+  const entry = getCustomerInitCache(sessionKey);
+  return hasValidGeofenceCache(entry) ? entry.geofence : null;
+};
 
 const REVALIDATE_INTERVAL_MS = 30 * 1000;
 const STABILIZATION_TIMEOUT_MS = 30 * 1000;
@@ -85,31 +96,44 @@ const averageBestReadings = (readings) => {
  *   signal screen and NEVER falsely displays "Outside Restaurant".
  * - Continuous 30s revalidation after entering the menu using the same stabilization logic.
  */
-export const useCustomerGeofence = ({ restaurantSlug, restaurantId = null, enabled = true }) => {
-  const [status, setStatus] = useState('checking'); // 'checking' | 'stabilizing' | 'allowed' | 'outside' | 'not_configured' | 'denied' | 'unavailable' | 'unsupported'
-  const [distance, setDistance] = useState(null);
-  const [radius, setRadius] = useState(null);
-  const [accuracy, setAccuracy] = useState(null);
-  const [acceptableAccuracy, setAcceptableAccuracy] = useState(MAX_ACCEPTABLE_ACCURACY_METERS);
+export const useCustomerGeofence = ({
+  restaurantSlug,
+  restaurantId = null,
+  enabled = true,
+  sessionKey = '',
+}) => {
+  const initialCachedGeo = readCachedGeofence(sessionKey);
+
+  const [status, setStatus] = useState(initialCachedGeo ? 'allowed' : 'checking'); // 'checking' | 'stabilizing' | 'allowed' | 'outside' | 'not_configured' | 'denied' | 'unavailable' | 'unsupported'
+  const [distance, setDistance] = useState(initialCachedGeo?.distance ?? null);
+  const [radius, setRadius] = useState(initialCachedGeo?.radius ?? null);
+  const [accuracy, setAccuracy] = useState(initialCachedGeo?.accuracy ?? null);
+  const [acceptableAccuracy, setAcceptableAccuracy] = useState(
+    initialCachedGeo?.acceptableAccuracy ?? MAX_ACCEPTABLE_ACCURACY_METERS
+  );
   const [goodReadingsCount, setGoodReadingsCount] = useState(0);
   const [reason, setReason] = useState('');
-  const [coords, setCoords] = useState(null);
+  const [coords, setCoords] = useState(initialCachedGeo?.coords ?? null);
   const [isPaused, setIsPaused] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
-  const [hasEnteredMenu, setHasEnteredMenu] = useState(false);
+  const [hasEnteredMenu, setHasEnteredMenu] = useState(Boolean(initialCachedGeo));
 
   const mountedRef = useRef(true);
-  const hasEnteredMenuRef = useRef(false);
+  const hasEnteredMenuRef = useRef(Boolean(initialCachedGeo));
   const watchIdRef = useRef(null);
   const stabilizationTimerRef = useRef(null);
   const restartTimerRef = useRef(null);
   const watchRestartCountRef = useRef(0);
   const bestReadingsRef = useRef([]);
-  const acceptableAccuracyRef = useRef(MAX_ACCEPTABLE_ACCURACY_METERS);
-  const lastAccuracyRef = useRef(null);
+  const acceptableAccuracyRef = useRef(
+    initialCachedGeo?.acceptableAccuracy ?? MAX_ACCEPTABLE_ACCURACY_METERS
+  );
+  const lastAccuracyRef = useRef(initialCachedGeo?.accuracy ?? null);
   const lastGoodCountRef = useRef(0);
   const validatingRef = useRef(false);
   const runGenerationRef = useRef(0);
+  const prevSessionKeyRef = useRef(sessionKey);
+  const initializedSessionKeyRef = useRef(initialCachedGeo ? sessionKey : null);
 
   const cacheKey = getCacheKey(restaurantSlug, restaurantId);
 
@@ -207,6 +231,20 @@ export const useCustomerGeofence = ({ restaurantSlug, restaurantId = null, enabl
         setIsRetrying(false);
         hasEnteredMenuRef.current = true;
         setHasEnteredMenu(true);
+        if (sessionKey) {
+          initializedSessionKeyRef.current = sessionKey;
+          setCustomerInitCache(sessionKey, {
+            geofence: {
+              allowed: true,
+              distance: distVal,
+              radius: backendRadius,
+              accuracy: avgAccuracy,
+              acceptableAccuracy: backendThreshold,
+              coords: nextCoords,
+              validatedAt: Date.now(),
+            },
+          });
+        }
         return { outcome: 'allowed' };
       }
 
@@ -225,6 +263,9 @@ export const useCustomerGeofence = ({ restaurantSlug, restaurantId = null, enabl
       }
 
       clearLegacyCache(cacheKey);
+      if (sessionKey) {
+        setCustomerInitCache(sessionKey, { geofence: null });
+      }
       setCoords(nextCoords);
       setDistance(typeof res?.distance === 'number' ? res.distance : null);
       setRadius(backendRadius);
@@ -242,7 +283,7 @@ export const useCustomerGeofence = ({ restaurantSlug, restaurantId = null, enabl
 
       return { outcome: isNotConfigured ? 'not_configured' : 'outside' };
     },
-    [cacheKey, restaurantId, restaurantSlug, updateAccuracyIfChanged, updateGoodCountIfChanged]
+    [cacheKey, restaurantId, restaurantSlug, sessionKey, updateAccuracyIfChanged, updateGoodCountIfChanged]
   );
 
   const startAcquisition = useCallback(
@@ -404,6 +445,9 @@ export const useCustomerGeofence = ({ restaurantSlug, restaurantId = null, enabl
         if (geoErr?.code === 1) {
           stopAll();
           clearLegacyCache(cacheKey);
+          if (sessionKey) {
+            setCustomerInitCache(sessionKey, { geofence: null });
+          }
           setIsRetrying(false);
           if (hasEnteredMenuRef.current) {
             setIsPaused(true);
@@ -469,6 +513,7 @@ export const useCustomerGeofence = ({ restaurantSlug, restaurantId = null, enabl
       enabled,
       restaurantId,
       restaurantSlug,
+      sessionKey,
       stopAll,
       stopWatch,
       updateAccuracyIfChanged,
@@ -477,15 +522,57 @@ export const useCustomerGeofence = ({ restaurantSlug, restaurantId = null, enabl
     ]
   );
 
-  // Start stabilization immediately on mount
+  // Start stabilization immediately on mount (skip if already validated for this session)
   useEffect(() => {
     if (!enabled) return undefined;
+
+    if (prevSessionKeyRef.current !== sessionKey) {
+      prevSessionKeyRef.current = sessionKey;
+      stopAll();
+      bestReadingsRef.current = [];
+      validatingRef.current = false;
+      watchRestartCountRef.current = 0;
+
+      const nextCached = readCachedGeofence(sessionKey);
+      if (nextCached) {
+        initializedSessionKeyRef.current = sessionKey;
+        hasEnteredMenuRef.current = true;
+        acceptableAccuracyRef.current =
+          nextCached.acceptableAccuracy ?? MAX_ACCEPTABLE_ACCURACY_METERS;
+        lastAccuracyRef.current = nextCached.accuracy ?? null;
+        setCoords(nextCached.coords ?? null);
+        setDistance(nextCached.distance ?? null);
+        setRadius(nextCached.radius ?? null);
+        setAccuracy(nextCached.accuracy ?? null);
+        setAcceptableAccuracy(
+          nextCached.acceptableAccuracy ?? MAX_ACCEPTABLE_ACCURACY_METERS
+        );
+        setReason('');
+        setIsPaused(false);
+        setIsRetrying(false);
+        setStatus('allowed');
+        setHasEnteredMenu(true);
+        return undefined;
+      }
+
+      initializedSessionKeyRef.current = null;
+      hasEnteredMenuRef.current = false;
+      setHasEnteredMenu(false);
+      setIsPaused(false);
+    } else if (
+      sessionKey &&
+      initializedSessionKeyRef.current === sessionKey &&
+      hasEnteredMenuRef.current
+    ) {
+      return undefined;
+    }
+
     startAcquisition({ isBackground: false });
     return () => {
       runGenerationRef.current += 1;
       stopAll();
     };
-  }, [enabled, startAcquisition, stopAll]);
+  }, [enabled, sessionKey, startAcquisition, stopAll]);
 
   // Continuous background revalidation every 30 seconds after entering the menu
   useEffect(() => {
