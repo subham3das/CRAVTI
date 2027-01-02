@@ -40,6 +40,14 @@ export const env = Object.freeze({
   SUPPORT_EMAIL: import.meta.env.VITE_SUPPORT_EMAIL || 'support@craviti.com',
   RESTAURANT_URL: import.meta.env.VITE_RESTAURANT_URL || '',
   ADMIN_URL: import.meta.env.VITE_ADMIN_URL || '',
+  POS_DOWNLOAD_URL: normalizeUrl(
+    import.meta.env.VITE_POS_DOWNLOAD_URL ||
+      'https://github.com/subham3das/CRAVTI/releases/latest/download/Craviti.POS.exe',
+    ''
+  ),
+  POS_VERSION: import.meta.env.VITE_POS_VERSION || '1.0.0',
+  POS_SIZE: import.meta.env.VITE_POS_SIZE || '94.5 MB',
+  POS_RELEASE_DATE: import.meta.env.VITE_POS_RELEASE_DATE || 'December 2026',
 });
 
 export default env;

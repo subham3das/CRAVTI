@@ -13,6 +13,7 @@ export const FOOTER_NAV = {
   product: [
     { label: 'Overview', href: '/' },
     { label: 'Features', href: '/features' },
+    { label: 'Download POS', href: '/#download-pos', badge: 'Win' },
     { label: 'Pricing & Plans', href: '/pricing' },
     { label: 'Join as Restaurant', href: '/join', badge: 'New' },
     { label: 'Case Studies', href: '/case-studies' },

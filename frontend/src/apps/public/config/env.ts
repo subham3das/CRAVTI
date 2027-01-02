@@ -10,6 +10,10 @@ export const env = Object.freeze({
   APP_URL: '/restaurant',
   ADMIN_URL: '/admin',
   SOCKET_URL: appEnv.SOCKET_URL,
+  POS_DOWNLOAD_URL: appEnv.POS_DOWNLOAD_URL,
+  POS_VERSION: appEnv.POS_VERSION,
+  POS_SIZE: appEnv.POS_SIZE,
+  POS_RELEASE_DATE: appEnv.POS_RELEASE_DATE,
 });
 
 export default env;

@@ -7,6 +7,7 @@ import { WhyRestaurantsChoose } from '../sections/WhyRestaurantsChoose';
 import { IntegrationsSection } from '../sections/IntegrationsSection';
 import { HowItWorks } from '../sections/HowItWorks';
 import { ProductPreviews } from '../sections/ProductPreviews';
+import { DownloadPosSection } from '../sections/DownloadPosSection';
 import { SecurePayments } from '../sections/SecurePayments';
 import { PricingSection } from '../sections/PricingSection';
 import { RoadmapSection } from '../sections/RoadmapSection';
@@ -25,6 +26,7 @@ export default function HomePage() {
       <ProblemSolution />
       <HowItWorks />
       <ProductPreviews />
+      <DownloadPosSection />
       <SecurePayments />
       <PricingSection />
       <RoadmapSection />
