@@ -9,6 +9,10 @@ import { getSubscriptionState, calculateSubscriptionState } from '../utils/subsc
 import { getRazorpayInstance, isRazorpayConfigured } from '../config/razorpay.js';
 import { emitToRestaurant } from '../config/socket.js';
 import env from '../config/env.js';
+import {
+  createSubscriptionInvoiceService,
+  normalizeSubscriptionInvoice,
+} from './subscriptionInvoiceService.js';
 
 /**
  * 1. Create a Razorpay Subscription for Restaurant
@@ -200,6 +204,10 @@ export const getSubscriptionStatusService = async (restaurantId) => {
     .limit(20)
     .lean();
 
+  const pendingRequestDoc = billingHistory.find(
+    (inv) => inv.status === 'pending' && inv.approvalStatus === 'pending_approval'
+  );
+
   return {
     ...canonicalState,
     subscriptionState: canonicalState,
@@ -221,14 +229,17 @@ export const getSubscriptionStatusService = async (restaurantId) => {
       'Priority Support',
       'Future Updates Included',
     ],
-    billingHistory: billingHistory.map((inv) => ({
-      invoiceNumber: inv.invoiceNumber,
-      amount: inv.totalAmount,
-      status: inv.status,
-      date: inv.invoiceDate || inv.createdAt,
-      paidAt: inv.paidAt,
-      pdfUrl: inv.invoicePdfUrl || '',
-    })),
+    pendingRequest: pendingRequestDoc ? normalizeSubscriptionInvoice(pendingRequestDoc) : null,
+    billingHistory: billingHistory.map((inv) => {
+      const normalized = normalizeSubscriptionInvoice(inv);
+      return {
+        ...normalized,
+        amount: normalized.totalAmount,
+        baseAmount: normalized.amount,
+        date: normalized.invoiceDate || normalized.createdAt,
+        pdfUrl: inv.invoicePdfUrl || '',
+      };
+    }),
   };
 };
 
@@ -286,18 +297,28 @@ export const confirmSubscriptionService = async ({
     { upsert: true }
   );
 
-  // Generate platform invoice
+  // Generate unique GST-ready Subscription Tax Invoice
+  let invoice = null;
   try {
-    await PlatformInvoice.create({
-      invoiceNumber: `INV-${Date.now().toString().slice(-6)}`,
+    const cleanPayId = razorpayPaymentId || restaurant.subscription.lastPaymentId || '';
+    invoice = await createSubscriptionInvoiceService({
       restaurantId: restId,
+      plan: 'pro',
       planName: 'Craviti Pro',
-      totalAmount: 699,
+      billingCycle: 'monthly',
+      eventType: 'new_subscription',
+      subscriptionId: restaurant.subscription.razorpaySubscriptionId,
+      amount: 699,
       status: 'paid',
+      paymentMethod: 'Razorpay / Online',
+      transactionId: cleanPayId,
+      referenceNumber: razorpaySubscriptionId || cleanPayId,
+      billingPeriodStart: now,
+      billingPeriodEnd: subEnd,
       invoiceDate: now,
       paidAt: now,
-      paymentMethod: 'razorpay',
-      transactionId: razorpayPaymentId || '',
+      issuedBy: restaurant.ownerName || 'Merchant',
+      idempotencyKey: cleanPayId ? `sub_pay_${cleanPayId}` : '',
     });
   } catch (invErr) {
     console.warn('[Subscription Confirm] Invoice creation note:', invErr.message);
@@ -331,6 +352,7 @@ export const confirmSubscriptionService = async ({
     success: true,
     message: 'Craviti Pro subscription activated successfully!',
     subscription: restaurant.subscription,
+    invoice,
   };
 };
 
@@ -404,18 +426,31 @@ export const handleSubscriptionWebhookService = async (event, payload) => {
       if (payment.id) {
         restaurant.subscription.lastPaymentId = payment.id;
       }
-      // Create PlatformInvoice for billing record
+      // Create unique GST-ready Subscription Tax Invoice for billing record
       try {
-        await PlatformInvoice.create({
-          invoiceNumber: `INV-${Date.now().toString().slice(-6)}`,
+        const existingInvoicesCount = await PlatformInvoice.countDocuments({
           restaurantId: restaurant._id,
+        });
+        const cleanPayId = payment.id || '';
+        const paidAmount = payment.amount ? Number(payment.amount) / 100 : 699;
+        await createSubscriptionInvoiceService({
+          restaurantId: restaurant._id,
+          plan: 'pro',
           planName: 'Craviti Pro',
-          totalAmount: (payment.amount ? payment.amount / 100 : 699),
+          billingCycle: 'monthly',
+          eventType: existingInvoicesCount === 0 ? 'new_subscription' : 'renewal',
+          subscriptionId: subId,
+          amount: paidAmount,
           status: 'paid',
+          paymentMethod: payment.method ? `Razorpay / ${String(payment.method).toUpperCase()}` : 'Razorpay / Online',
+          transactionId: cleanPayId,
+          referenceNumber: payment.order_id || subId || cleanPayId,
+          billingPeriodStart: subStart,
+          billingPeriodEnd: subEnd,
           invoiceDate: new Date(),
           paidAt: new Date(),
-          paymentMethod: 'razorpay',
-          transactionId: payment.id || '',
+          issuedBy: 'razorpay_webhook',
+          idempotencyKey: cleanPayId ? `sub_pay_${cleanPayId}` : '',
         });
       } catch (invErr) {
         console.warn('[Subscription Webhook] Invoice creation note:', invErr.message);
@@ -553,6 +588,32 @@ export const resumeSubscriptionService = async ({ restaurantId, reason = 'Resume
     metadata: { restaurantName: restaurant.restaurantName },
   });
 
+  // Generate unique GST-ready renewal invoice
+  let invoice = null;
+  try {
+    const numMonths = Math.max(1, Number(months) || 1);
+    const totalRenewalAmount = Number(amount || 699);
+    invoice = await createSubscriptionInvoiceService({
+      restaurantId: restId,
+      plan: 'pro',
+      planName: 'Craviti Pro',
+      billingCycle: numMonths >= 12 ? 'yearly' : numMonths === 1 ? 'monthly' : 'custom',
+      eventType: 'renewal',
+      subscriptionId: restaurant.subscription?.razorpaySubscriptionId || 'CRAVITI-PRO-DIRECT',
+      amount: totalRenewalAmount,
+      status: 'paid',
+      paymentMethod: admin ? 'Admin Manual / Recorded' : 'Online / Direct Renewal',
+      billingPeriodStart: baseDate,
+      billingPeriodEnd: newEndDate,
+      invoiceDate: new Date(),
+      paidAt: new Date(),
+      description: `Craviti Pro — Renewal (${numMonths} ${numMonths === 1 ? 'month' : 'months'})`,
+      issuedBy: admin?.email || admin?.name || restaurant.ownerName || 'system',
+    });
+  } catch (invErr) {
+    console.warn('[Subscription Renew] Invoice creation note:', invErr.message);
+  }
+
   try {
     emitToRestaurant(restId, 'subscription-updated', {
       status: 'active',
@@ -562,7 +623,7 @@ export const resumeSubscriptionService = async ({ restaurantId, reason = 'Resume
     /* ignore */
   }
 
-  return { success: true, subscription: restaurant.subscription };
+  return { success: true, subscription: restaurant.subscription, invoice };
 };
 
 /**
@@ -624,6 +685,32 @@ export const renewSubscriptionService = async ({ restaurantId, months = 1, amoun
     },
   });
 
+  // Generate unique GST-ready renewal invoice
+  let invoice = null;
+  try {
+    const numMonths = Math.max(1, Number(months) || 1);
+    const totalRenewalAmount = Number(amount || 699);
+    invoice = await createSubscriptionInvoiceService({
+      restaurantId: restId,
+      plan: 'pro',
+      planName: 'Craviti Pro',
+      billingCycle: numMonths >= 12 ? 'yearly' : numMonths === 1 ? 'monthly' : 'custom',
+      eventType: 'renewal',
+      subscriptionId: restaurant.subscription?.razorpaySubscriptionId || 'CRAVITI-PRO-DIRECT',
+      amount: totalRenewalAmount,
+      status: 'paid',
+      paymentMethod: admin ? 'Admin Manual / Recorded' : 'Online / Direct Renewal',
+      billingPeriodStart: baseDate,
+      billingPeriodEnd: newEndDate,
+      invoiceDate: new Date(),
+      paidAt: new Date(),
+      description: `Craviti Pro — Renewal (${numMonths} ${numMonths === 1 ? 'month' : 'months'})`,
+      issuedBy: admin?.email || admin?.name || restaurant.ownerName || 'system',
+    });
+  } catch (invErr) {
+    console.warn('[Subscription Renew] Invoice creation note:', invErr.message);
+  }
+
   try {
     emitToRestaurant(restId, 'subscription-updated', {
       status: 'active',
@@ -633,7 +720,7 @@ export const renewSubscriptionService = async ({ restaurantId, months = 1, amoun
     /* ignore */
   }
 
-  return { success: true, subscription: restaurant.subscription };
+  return { success: true, subscription: restaurant.subscription, invoice };
 };
 
 /**

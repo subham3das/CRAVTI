@@ -149,8 +149,17 @@ export const updateRestaurantSubscriptionApi = (restaurantId, data) =>
 export const fetchPlatformInvoicesApi = (params = {}) =>
   api.get('/admin/billing/invoices', { params }).then((res) => res.data);
 
+export const fetchPlatformInvoiceByIdApi = (invoiceId) =>
+  api.get(`/admin/billing/invoices/${invoiceId}`).then((res) => res.data);
+
 export const generatePlatformInvoiceApi = (restaurantId, data) =>
   api.post(`/admin/billing/invoices/${restaurantId}`, data).then((res) => res.data);
+
+export const approvePlatformInvoiceApi = (invoiceId, data = {}) =>
+  api.post(`/admin/billing/invoices/${invoiceId}/approve`, data).then((res) => res.data);
+
+export const rejectPlatformInvoiceApi = (invoiceId, data = {}) =>
+  api.post(`/admin/billing/invoices/${invoiceId}/reject`, data).then((res) => res.data);
 
 // 4.5. Restaurant Wallets (Admin)
 export const fetchAdminRestaurantWalletsApi = (params = {}) =>

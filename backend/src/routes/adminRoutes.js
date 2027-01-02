@@ -44,7 +44,10 @@ import {
   getPlatformSubscriptions,
   updateRestaurantSubscription,
   getPlatformInvoices,
+  getPlatformInvoiceById,
   generatePlatformInvoice,
+  approvePlatformInvoice,
+  rejectPlatformInvoice,
   getSupportTickets,
   createSupportTicket,
   replySupportTicket,
@@ -111,7 +114,10 @@ router.patch('/subscriptions/:restaurantId', requirePermission(PERMISSIONS.SUBSC
 
 // Billing & Invoices Center (Module 4)
 router.get('/billing/invoices', requirePermission(PERMISSIONS.BILLING_VIEW), getPlatformInvoices);
+router.get('/billing/invoices/:invoiceId', requirePermission(PERMISSIONS.BILLING_VIEW), getPlatformInvoiceById);
 router.post('/billing/invoices/:restaurantId', requirePermission(PERMISSIONS.BILLING_VIEW), generatePlatformInvoice);
+router.post('/billing/invoices/:invoiceId/approve', requirePermission(PERMISSIONS.SUBSCRIPTIONS_MANAGE), approvePlatformInvoice);
+router.post('/billing/invoices/:invoiceId/reject', requirePermission(PERMISSIONS.SUBSCRIPTIONS_MANAGE), rejectPlatformInvoice);
 
 // Support Ticket System (Module 5)
 router.get('/support/tickets', requirePermission(PERMISSIONS.SUPPORT_MANAGE), getSupportTickets);

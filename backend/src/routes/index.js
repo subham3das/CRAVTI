@@ -22,6 +22,7 @@ import adminFinanceRoutes from './adminFinanceRoutes.js';
 import restaurantFinanceRoutes from './restaurantFinanceRoutes.js';
 import ticketRoutes from './ticketRoutes.js';
 import syncRoutes from './syncRoutes.js';
+import gstReportRoutes from './gstReportRoutes.js';
 import {
   getPlatformRevenueStats,
   getPlatformSubscriptions,
@@ -58,6 +59,7 @@ router.use('/finance', restaurantFinanceRoutes);
 router.use('/tickets', ticketRoutes);
 router.use('/support/tickets', ticketRoutes);
 router.use('/sync', syncRoutes);
+router.use('/reports/gst', gstReportRoutes);
 
 // Public Contact Form Endpoint (SMTP Dispatched to contactcraviti@gmail.com)
 router.post('/contact', submitContactInquiry);

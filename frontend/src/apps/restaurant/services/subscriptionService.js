@@ -19,11 +19,35 @@ export const renewSubscriptionApi = (data = {}) =>
 export const cancelSubscriptionApi = (data = {}) =>
   api.post('/subscription/cancel', data).then((r) => r.data);
 
+export const fetchCheckoutOptionsApi = () =>
+  api.get('/subscription/checkout-options').then((r) => r.data);
+
+export const submitSubscriptionCheckoutApi = (data = {}) =>
+  api.post('/subscription/checkout', data).then((r) => r.data);
+
+export const createSubscriptionRazorpayOrderApi = (data = {}) =>
+  api.post('/subscription/razorpay/create-order', data).then((r) => r.data);
+
+export const verifySubscriptionRazorpayPaymentApi = (data = {}) =>
+  api.post('/subscription/razorpay/verify-payment', data).then((r) => r.data);
+
+export const fetchSubscriptionInvoicesApi = (params = {}) =>
+  api.get('/subscription/invoices', { params }).then((r) => r.data);
+
+export const fetchSubscriptionInvoiceByIdApi = (invoiceId) =>
+  api.get(`/subscription/invoices/${invoiceId}`).then((r) => r.data);
+
 export default {
   fetchSubscriptionStatusApi,
   createSubscriptionApi,
   confirmSubscriptionApi,
   renewSubscriptionApi,
   cancelSubscriptionApi,
+  fetchCheckoutOptionsApi,
+  submitSubscriptionCheckoutApi,
+  createSubscriptionRazorpayOrderApi,
+  verifySubscriptionRazorpayPaymentApi,
+  fetchSubscriptionInvoicesApi,
+  fetchSubscriptionInvoiceByIdApi,
 };
 

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useMemo, useRef, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { FiGrid, FiBarChart2, FiDollarSign } from 'react-icons/fi';
+import { FiGrid, FiBarChart2, FiDollarSign, FiFileText } from 'react-icons/fi';
 import { Loader } from '../../../shared/components/Loader';
 
 const ReportsOverviewTab = lazy(() =>
@@ -13,11 +13,15 @@ const Analytics = lazy(() =>
 const ReportsFinanceTab = lazy(() =>
   import('../components/reports/ReportsFinanceTab').then((m) => ({ default: m.ReportsFinanceTab }))
 );
+const ReportsGstTab = lazy(() =>
+  import('../components/reports/ReportsGstTab').then((m) => ({ default: m.ReportsGstTab }))
+);
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: FiGrid },
   { id: 'analytics', label: 'Analytics', icon: FiBarChart2 },
   { id: 'finance', label: 'Finance', icon: FiDollarSign },
+  { id: 'gst', label: 'GST Reports', icon: FiFileText },
 ];
 
 const VALID_TAB_IDS = new Set(TABS.map((t) => t.id));
@@ -64,7 +68,7 @@ export const Reports = () => {
   return (
     <div className="space-y-6 pb-12">
       {/* Header + Tab Bar */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xs p-5 space-y-4">
+      <div className="bg-white rounded-2xl border border-slate-100 shadow-2xs p-5 space-y-4 print:hidden">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
@@ -120,6 +124,9 @@ export const Reports = () => {
         )}
         {activeTab === 'finance' && (
           <ReportsFinanceTab sharedCache={sharedCache} />
+        )}
+        {activeTab === 'gst' && (
+          <ReportsGstTab />
         )}
       </Suspense>
     </div>

@@ -1146,7 +1146,7 @@ const CustomerMenuContent = () => {
             transition={{ type: 'spring', stiffness: 380, damping: 30 }}
             className="fixed bottom-0 left-0 right-0 z-40 px-3 pt-2 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pointer-events-none"
           >
-            <div className="max-w-md sm:max-w-2xl md:max-w-4xl xl:max-w-6xl mx-auto pointer-events-auto bg-slate-950/92 backdrop-blur-xl text-white rounded-2xl border border-white/10 shadow-[0_14px_40px_rgba(15,23,42,0.35)] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="max-w-md sm:max-w-2xl md:max-w-4xl xl:max-w-6xl mx-auto pointer-events-auto bg-slate-950/95 backdrop-blur-xl text-white rounded-2xl border border-slate-700/60 shadow-[0_14px_40px_rgba(15,23,42,0.45)] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               {/* Left: Animated Item Count & Total */}
               <div className="flex items-center justify-between sm:justify-start gap-3 w-full sm:w-auto">
                 <div className="flex items-center gap-3">
@@ -1162,10 +1162,10 @@ const CustomerMenuContent = () => {
                   </motion.div>
                   <div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-bold text-slate-200">
+                      <span className="text-xs font-bold text-slate-100">
                         {totalCount} {totalCount === 1 ? 'item' : 'items'} added
                       </span>
-                      <span className="text-[11px] text-slate-400 font-medium">
+                      <span className="text-[11px] text-slate-300 font-medium">
                         ({formatCurrency(previewSubtotal)})
                       </span>
                     </div>
@@ -1180,7 +1180,7 @@ const CustomerMenuContent = () => {
                         {formatCurrency(previewGrandTotal)}
                       </motion.span>
                       {previewGstEnabled && previewGstPercentage > 0 && (
-                        <span className="text-[10px] text-slate-400 font-semibold">
+                        <span className="text-[10px] text-slate-300 font-semibold">
                           incl. {previewGstPercentage}% GST
                         </span>
                       )}
@@ -1195,7 +1195,7 @@ const CustomerMenuContent = () => {
                   type="button"
                   disabled={isOrderingDisabled}
                   onClick={() => setIsCartOpen(true)}
-                  className="flex-1 sm:flex-initial py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="flex-1 sm:flex-initial py-2.5 px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/20 font-bold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   <FiShoppingBag className="w-3.5 h-3.5" />
                   <span>View Cart</span>

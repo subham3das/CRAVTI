@@ -25,9 +25,10 @@ export const ProtectedRoute = ({ children, requireRestaurant = true }) => {
   const sub = restaurant?.subscription;
   if (sub) {
     const isLocked = sub.canAccessFeatures === false || sub.status === 'expired';
+    const subBasePath = restaurantPath('/subscription');
 
-    if (isLocked && location.pathname !== restaurantPath('/subscription')) {
-      return <Navigate to={restaurantPath('/subscription')} replace />;
+    if (isLocked && !location.pathname.startsWith(subBasePath)) {
+      return <Navigate to={subBasePath} replace />;
     }
   }
 

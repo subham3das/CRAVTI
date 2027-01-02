@@ -41,6 +41,11 @@ import {
   ANNOUNCEMENT_AUDIENCE,
 } from '../constants/adminConstants.js';
 import { createRestaurantNotification } from './notificationService.js';
+import {
+  createSubscriptionInvoiceService,
+  listAdminSubscriptionInvoicesService,
+  getAdminSubscriptionInvoiceByIdService,
+} from './subscriptionInvoiceService.js';
 import { emitSyncEvent, emitToAll } from '../config/socket.js';
 import { SOCKET_EVENTS } from '../constants/socketEvents.js';
 import { getSubscriptionState } from '../utils/subscriptionUtils.js';
@@ -2227,7 +2232,26 @@ export const getPlatformSubscriptionsService = async ({ search = '', plan = 'all
   };
 };
 
-export const updateRestaurantSubscriptionService = async (restaurantId, { plan = 'pro', action, reason = '', days = 14 }, admin = null) => {
+export const updateRestaurantSubscriptionService = async (
+  restaurantId,
+  {
+    plan = 'pro',
+    planName = 'Craviti Pro',
+    action,
+    reason = '',
+    days = 14,
+    amount = null,
+    discount = 0,
+    billingCycle = null,
+    paymentMethod = 'Manual / Admin Recorded',
+    transactionId = '',
+    referenceNumber = '',
+    gstApplicable = null,
+    gstRate = null,
+    skipInvoice = false,
+  },
+  admin = null
+) => {
   const restId = new mongoose.Types.ObjectId(restaurantId);
   const restaurant = await Restaurant.findById(restId);
   if (!restaurant || restaurant.isDeleted) {
@@ -2241,6 +2265,10 @@ export const updateRestaurantSubscriptionService = async (restaurantId, { plan =
 
   const oldPlan = restaurant.subscription?.planName || sub.plan || 'Craviti Pro';
   const now = new Date();
+  let invoicePeriodStart = now;
+  let invoicePeriodEnd = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+  let resolvedBillingCycle = billingCycle || 'monthly';
+  let invoiceEventType = null;
 
   restaurant.subscription = restaurant.subscription || {};
 
@@ -2255,30 +2283,42 @@ export const updateRestaurantSubscriptionService = async (restaurantId, { plan =
     sub.status = 'trial';
     sub.currentPeriodEnd = newTrialEnd;
     sub.trialEndDate = newTrialEnd;
-  } else if (action === 'activate' || action === 'upgrade' || action === 'renew') {
+  } else if (action === 'activate' || action === 'upgrade' || action === 'downgrade' || action === 'renew') {
+    const durationDays = Number(days) > 0 ? Number(days) : (resolvedBillingCycle === 'yearly' ? 365 : 30);
+    if (!billingCycle) {
+      resolvedBillingCycle = durationDays >= 300 ? 'yearly' : durationDays >= 28 && durationDays <= 31 ? 'monthly' : 'custom';
+    }
     const currentEnd = restaurant.subscription.subscriptionEndDate || restaurant.subscription.subscriptionEnd
       ? new Date(restaurant.subscription.subscriptionEndDate || restaurant.subscription.subscriptionEnd)
       : now;
-    const baseDate = currentEnd > now ? currentEnd : now;
-    const newEnd = new Date(baseDate.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const baseDate = action === 'renew' && currentEnd > now ? currentEnd : now;
+    const newEnd = new Date(baseDate.getTime() + durationDays * 24 * 60 * 60 * 1000);
+    invoicePeriodStart = baseDate;
+    invoicePeriodEnd = newEnd;
+
+    const effectivePlanName = planName || 'Craviti Pro';
 
     restaurant.subscription.status = 'active';
-    restaurant.subscription.planName = 'Craviti Pro';
-    restaurant.subscription.subscriptionStartDate = now;
+    restaurant.subscription.planName = effectivePlanName;
+    restaurant.subscription.subscriptionStartDate = baseDate;
     restaurant.subscription.subscriptionEndDate = newEnd;
-    restaurant.subscription.subscriptionStart = now;
+    restaurant.subscription.subscriptionStart = baseDate;
     restaurant.subscription.subscriptionEnd = newEnd;
     restaurant.subscription.nextBillingDate = newEnd;
 
-    sub.plan = 'Craviti Pro';
+    sub.plan = effectivePlanName;
     sub.status = 'active';
-    sub.priceMonthly = 699;
-    sub.currentPeriodStart = now;
+    sub.priceMonthly = amount !== null && amount !== undefined ? Number(amount) : 699;
+    sub.billingCycle = resolvedBillingCycle === 'yearly' ? 'yearly' : 'monthly';
+    sub.currentPeriodStart = baseDate;
     sub.currentPeriodEnd = newEnd;
-    sub.subscriptionStartDate = now;
+    sub.subscriptionStartDate = baseDate;
     sub.subscriptionEndDate = newEnd;
-    sub.currentPeriodStart = now;
-    sub.currentPeriodEnd = newEnd;
+
+    if (action === 'activate') invoiceEventType = 'new_subscription';
+    else if (action === 'renew') invoiceEventType = 'renewal';
+    else if (action === 'upgrade') invoiceEventType = 'upgrade';
+    else if (action === 'downgrade') invoiceEventType = 'downgrade';
   } else if (action === 'suspend') {
     restaurant.subscription.status = 'suspended';
     sub.status = 'suspended';
@@ -2301,6 +2341,36 @@ export const updateRestaurantSubscriptionService = async (restaurantId, { plan =
     reason: reason || `Admin action: ${action}`,
   });
   await sub.save();
+
+  // Auto-generate unique GST-ready Subscription Invoice for paid lifecycle events
+  if (invoiceEventType && !skipInvoice) {
+    try {
+      await createSubscriptionInvoiceService({
+        restaurantId: restId,
+        plan,
+        planName: restaurant.subscription.planName || 'Craviti Pro',
+        billingCycle: resolvedBillingCycle,
+        eventType: invoiceEventType,
+        subscriptionId: restaurant.subscription.razorpaySubscriptionId || 'CRAVITI-PRO-DIRECT',
+        amount: amount !== null && amount !== undefined && amount !== '' ? Number(amount) : 699,
+        discount: Number(discount) || 0,
+        gstApplicable,
+        gstRate,
+        status: INVOICE_STATUS.PAID,
+        paymentMethod: paymentMethod || 'Manual / Admin Recorded',
+        transactionId: transactionId || `adm_${action}_${Date.now()}`,
+        referenceNumber: referenceNumber || transactionId || '',
+        billingPeriodStart: invoicePeriodStart,
+        billingPeriodEnd: invoicePeriodEnd,
+        invoiceDate: now,
+        paidAt: now,
+        notes: reason || '',
+        issuedBy: admin?.email || admin?.name || 'admin',
+      });
+    } catch (invErr) {
+      console.warn('[Admin Subscription Update] Invoice creation note:', invErr.message);
+    }
+  }
 
   // Real-time synchronization
   await createRestaurantNotification({
@@ -2337,59 +2407,38 @@ export const updateRestaurantSubscriptionService = async (restaurantId, { plan =
 /**
  * Module 4: Billing Center Service
  */
-export const getPlatformInvoicesService = async ({ status = 'all', page = 1, limit = 20 }) => {
-  const query = {};
-  if (status !== 'all') query.status = status;
+export const getPlatformInvoicesService = async (params = {}) =>
+  listAdminSubscriptionInvoicesService(params);
 
-  const pageNum = Math.max(1, Number(page) || 1);
-  const limitNum = Math.max(1, Number(limit) || 20);
-  const skip = (pageNum - 1) * limitNum;
+export const getPlatformInvoiceByIdService = async (invoiceId) =>
+  getAdminSubscriptionInvoiceByIdService(invoiceId);
 
-  const [invoices, total] = await Promise.all([
-    PlatformInvoice.find(query)
-      .populate('restaurantId', 'restaurantName slug ownerName ownerPhone email')
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limitNum)
-      .lean(),
-    PlatformInvoice.countDocuments(query),
-  ]);
-
-  return {
-    invoices,
-    pagination: {
-      total,
-      page: pageNum,
-      pages: Math.ceil(total / limitNum) || 1,
-      limit: limitNum,
-    },
-  };
-};
-
-export const generatePlatformInvoiceService = async (restaurantId, data, admin = null) => {
-  const count = await PlatformInvoice.countDocuments();
-  const invoiceNumber = `INV-2027-${String(count + 1).padStart(6, '0')}`;
-
-  const amount = Number(data.amount || 699);
-  const taxAmount = Math.round(amount * 0.05);
-  const totalAmount = amount + taxAmount;
-
-  const invoice = await PlatformInvoice.create({
-    invoiceNumber,
+export const generatePlatformInvoiceService = async (restaurantId, data = {}, admin = null) =>
+  createSubscriptionInvoiceService({
     restaurantId,
-    plan: data.plan || 'professional',
-    amount,
-    taxAmount,
-    totalAmount,
+    plan: data.plan || 'pro',
+    planName: data.planName || 'Craviti Pro',
+    billingCycle: data.billingCycle || 'monthly',
+    eventType: data.eventType || 'manual_payment',
+    subscriptionId: data.subscriptionId || '',
+    amount: Number(data.amount ?? 699),
+    discount: Number(data.discount ?? 0),
+    gstApplicable: typeof data.gstApplicable === 'boolean' ? data.gstApplicable : null,
+    gstRate: data.gstRate !== undefined && data.gstRate !== '' ? Number(data.gstRate) : null,
+    currency: data.currency || 'INR',
     status: data.status || INVOICE_STATUS.PAID,
-    paymentMethod: data.paymentMethod || 'Razorpay / UPI',
+    paymentMethod: data.paymentMethod || 'Manual / Admin Recorded',
     transactionId: data.transactionId || `txn_manual_${Date.now()}`,
+    referenceNumber: data.referenceNumber || '',
+    billingPeriodStart: data.billingPeriodStart || data.startDate || null,
+    billingPeriodEnd: data.billingPeriodEnd || data.endDate || null,
+    invoiceDate: data.invoiceDate || null,
+    dueDate: data.dueDate || null,
+    paidAt: data.paidAt || null,
+    description: data.description || '',
     notes: data.notes || '',
-    paidAt: new Date(),
+    issuedBy: admin?.email || admin?.name || 'admin',
   });
-
-  return invoice;
-};
 
 /**
  * Module 5: Support Ticket System Service

@@ -68,6 +68,20 @@ export const env = Object.freeze({
   ENABLE_RECEIPTS: process.env.ENABLE_RECEIPTS !== 'false',
   ENABLE_QR: process.env.ENABLE_QR !== 'false',
   ENABLE_NOTIFICATIONS: process.env.ENABLE_NOTIFICATIONS !== 'false',
+
+  // Craviti Company Billing / Subscription Invoice Defaults (optional)
+  COMPANY_LEGAL_NAME: process.env.COMPANY_LEGAL_NAME || 'Craviti Technologies Private Limited',
+  COMPANY_BRAND_NAME: process.env.COMPANY_BRAND_NAME || 'Craviti',
+  COMPANY_ADDRESS: process.env.COMPANY_ADDRESS || 'Dibrugarh, Assam, India',
+  COMPANY_SUPPORT_EMAIL: process.env.COMPANY_SUPPORT_EMAIL || 'support@craviti.com',
+  COMPANY_SUPPORT_PHONE: process.env.COMPANY_SUPPORT_PHONE || '+91 98765 43210',
+  COMPANY_WEBSITE: process.env.COMPANY_WEBSITE || 'https://craviti.com',
+  COMPANY_GSTIN: process.env.COMPANY_GSTIN || '',
+  COMPANY_PAN: process.env.COMPANY_PAN || '',
+  COMPANY_STATE: process.env.COMPANY_STATE || 'Assam',
+  SUBSCRIPTION_GST_APPLICABLE: process.env.SUBSCRIPTION_GST_APPLICABLE === 'true',
+  SUBSCRIPTION_GST_RATE: parseFloat(process.env.SUBSCRIPTION_GST_RATE || '0'),
+  SUBSCRIPTION_HSN_SAC: process.env.SUBSCRIPTION_HSN_SAC || '998314',
 });
 
 export default env;

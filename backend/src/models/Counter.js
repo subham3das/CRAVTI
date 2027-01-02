@@ -30,4 +30,16 @@ export const getNextReceiptNumber = async (prefix = 'CRV', year = 2027) => {
   return `${safePrefix}-RCP-${year}-${padded}`;
 };
 
+export const getNextSubscriptionInvoiceNumber = async (year = new Date().getFullYear()) => {
+  const safeYear = Number(year) || new Date().getFullYear();
+  const counterId = `subscription_invoice_${safeYear}`;
+  const counter = await Counter.findByIdAndUpdate(
+    counterId,
+    { $inc: { seq: 1 } },
+    { new: true, upsert: true }
+  );
+  const padded = String(counter.seq).padStart(6, '0');
+  return `CRV-${safeYear}-${padded}`;
+};
+
 

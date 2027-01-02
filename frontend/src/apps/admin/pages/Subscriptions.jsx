@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import {
   FiCheck,
   FiCreditCard,
@@ -13,6 +14,7 @@ import {
   FiXCircle,
   FiPlay,
   FiSlash,
+  FiFileText,
 } from 'react-icons/fi';
 import { fetchSubscriptionsApi, updateRestaurantSubscriptionApi } from '../services/adminService';
 import { formatCurrency, formatDate, formatDateTime } from '../utils/formatters';
@@ -130,14 +132,23 @@ export const Subscriptions = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={loadSubscriptions}
-          className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 self-start sm:self-auto"
-        >
-          <FiRefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-blue-600' : ''}`} />
-          Refresh
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <Link
+            to="/admin/invoices"
+            className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5"
+          >
+            <FiFileText className="w-3.5 h-3.5 text-blue-600" />
+            Invoices
+          </Link>
+          <button
+            type="button"
+            onClick={loadSubscriptions}
+            className="px-3.5 py-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5"
+          >
+            <FiRefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-blue-600' : ''}`} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Plan Banner Card */}

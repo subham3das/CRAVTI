@@ -141,6 +141,7 @@ export const SIDEBAR_NAV_ITEMS = [
   { path: '/admin', label: 'Dashboard', icon: FiGrid },
   { path: '/admin/restaurants', label: 'Restaurants', icon: FiBox },
   { path: '/admin/subscriptions', label: 'Subscriptions', icon: FiLayers },
+  { path: '/admin/invoices', label: 'Subscription Invoices', icon: FiFileText },
   { path: '/admin/payments', label: 'Payments & Transfers', icon: FiCreditCard },
   { path: '/admin/support', label: 'Support', icon: FiHelpCircle },
   { path: '/admin/announcements', label: 'Announcements', icon: FiBell },

@@ -45,6 +45,7 @@ import {
   getPlatformSubscriptionsService,
   updateRestaurantSubscriptionService,
   getPlatformInvoicesService,
+  getPlatformInvoiceByIdService,
   generatePlatformInvoiceService,
   getSupportTicketsService,
   createSupportTicketService,
@@ -338,14 +339,44 @@ export const updateRestaurantSubscription = asyncHandler(async (req, res) => {
   return sendSuccess(res, 'Subscription updated successfully', { subscription: sub }, HTTP_STATUS.OK, { subscription: sub });
 });
 
+import {
+  approveSubscriptionInvoiceService,
+  rejectSubscriptionInvoiceService,
+} from '../services/subscriptionCheckoutService.js';
+
 export const getPlatformInvoices = asyncHandler(async (req, res) => {
   const data = await getPlatformInvoicesService(req.query);
   return sendSuccess(res, 'Invoices loaded', data, HTTP_STATUS.OK, data);
 });
 
+export const getPlatformInvoiceById = asyncHandler(async (req, res) => {
+  const invoice = await getPlatformInvoiceByIdService(req.params.invoiceId);
+  return sendSuccess(res, 'Invoice loaded', { invoice }, HTTP_STATUS.OK, { invoice });
+});
+
 export const generatePlatformInvoice = asyncHandler(async (req, res) => {
   const invoice = await generatePlatformInvoiceService(req.params.restaurantId, req.body, req.admin);
   return sendSuccess(res, 'Invoice created', { invoice }, HTTP_STATUS.CREATED, { invoice });
+});
+
+export const approvePlatformInvoice = asyncHandler(async (req, res) => {
+  const result = await approveSubscriptionInvoiceService({
+    invoiceId: req.params.invoiceId,
+    transactionId: req.body?.transactionId,
+    paymentMethod: req.body?.paymentMethod,
+    notes: req.body?.notes,
+    admin: req.admin,
+  });
+  return sendSuccess(res, 'Subscription payment approved and plan activated', result, HTTP_STATUS.OK, result);
+});
+
+export const rejectPlatformInvoice = asyncHandler(async (req, res) => {
+  const result = await rejectSubscriptionInvoiceService({
+    invoiceId: req.params.invoiceId,
+    reason: req.body?.reason,
+    admin: req.admin,
+  });
+  return sendSuccess(res, 'Subscription payment request rejected', result, HTTP_STATUS.OK, result);
 });
 
 export const getSupportTickets = asyncHandler(async (req, res) => {

@@ -22,6 +22,12 @@ const RestaurantProfile = lazy(() =>
 );
 const Settings = lazy(() => import('../apps/restaurant/pages/Settings').then((m) => ({ default: m.Settings })));
 const Subscription = lazy(() => import('../apps/restaurant/pages/Subscription').then((m) => ({ default: m.Subscription })));
+const SubscriptionInvoices = lazy(() =>
+  import('../apps/restaurant/pages/SubscriptionInvoices').then((m) => ({ default: m.SubscriptionInvoices }))
+);
+const SubscriptionCheckout = lazy(() =>
+  import('../apps/restaurant/pages/SubscriptionCheckout').then((m) => ({ default: m.SubscriptionCheckout }))
+);
 const Support = lazy(() => import('../apps/restaurant/pages/Support').then((m) => ({ default: m.Support })));
 const Login = lazy(() => import('../apps/restaurant/pages/Login').then((m) => ({ default: m.Login })));
 const Signup = lazy(() => import('../apps/restaurant/pages/Signup').then((m) => ({ default: m.Signup })));
@@ -65,6 +71,8 @@ const renderRestaurantChildRoutes = () => (
     <Route path="profile" element={<RestaurantProfile />} />
     <Route path="settings" element={<Settings />} />
     <Route path="subscription" element={<Subscription />} />
+    <Route path="subscription/checkout" element={<SubscriptionCheckout />} />
+    <Route path="subscription/invoices" element={<SubscriptionInvoices />} />
     <Route path="support" element={<Support />} />
   </>
 );

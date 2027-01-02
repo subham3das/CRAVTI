@@ -11,6 +11,16 @@ import {
   renewSubscriptionService,
   handleSubscriptionWebhookService,
 } from '../services/subscriptionService.js';
+import {
+  listRestaurantSubscriptionInvoicesService,
+  getRestaurantSubscriptionInvoiceByIdService,
+} from '../services/subscriptionInvoiceService.js';
+import {
+  getCheckoutOptionsService,
+  submitCheckoutRequestService,
+  createSubscriptionRazorpayOrderService,
+  verifyAndActivateSubscriptionPaymentService,
+} from '../services/subscriptionCheckoutService.js';
 
 /**
  * POST /api/subscription/create
@@ -92,6 +102,105 @@ export const getSubscriptionStatus = asyncHandler(async (req, res) => {
   const status = await getSubscriptionStatusService(restaurantId);
 
   return sendSuccess(res, 'Subscription status retrieved', status, HTTP_STATUS.OK);
+});
+
+/**
+ * GET /api/subscription/invoices
+ * Authenticated Restaurant endpoint to list its own subscription invoices
+ */
+export const getSubscriptionInvoices = asyncHandler(async (req, res) => {
+  const restaurantId = req.restaurant?._id || req.user?.restaurantId || req.restaurantId;
+  const data = await listRestaurantSubscriptionInvoicesService(restaurantId, req.query);
+  return sendSuccess(res, 'Subscription invoices retrieved', data, HTTP_STATUS.OK);
+});
+
+/**
+ * GET /api/subscription/invoices/:invoiceId
+ * Authenticated Restaurant endpoint to retrieve a single subscription invoice
+ */
+export const getSubscriptionInvoiceById = asyncHandler(async (req, res) => {
+  const restaurantId = req.restaurant?._id || req.user?.restaurantId || req.restaurantId;
+  const invoice = await getRestaurantSubscriptionInvoiceByIdService(restaurantId, req.params.invoiceId);
+  return sendSuccess(res, 'Subscription invoice retrieved', { invoice }, HTTP_STATUS.OK);
+});
+
+/**
+ * GET /api/subscription/checkout-options
+ * Returns plan catalog, billing cycles, GST config, and active renewal start date
+ */
+export const getSubscriptionCheckoutOptions = asyncHandler(async (req, res) => {
+  const restaurantId = req.restaurant?._id || req.user?.restaurantId || req.restaurantId;
+  const data = await getCheckoutOptionsService(restaurantId);
+  return sendSuccess(res, 'Checkout options retrieved', data, HTTP_STATUS.OK);
+});
+
+/**
+ * POST /api/subscription/checkout
+ * Submits a manual payment request & generates a pending invoice (does NOT activate yet)
+ */
+export const submitSubscriptionCheckout = asyncHandler(async (req, res) => {
+  const restaurantId = req.restaurant?._id || req.user?.restaurantId || req.restaurantId;
+  const { planId, billingCycle, mode, paymentMethod, referenceNumber, notes } = req.body || {};
+  const result = await submitCheckoutRequestService({
+    restaurantId,
+    planId,
+    billingCycle,
+    mode,
+    paymentMethod,
+    referenceNumber,
+    notes,
+    user: req.user,
+  });
+  return sendSuccess(res, result.message, result, HTTP_STATUS.CREATED);
+});
+
+/**
+ * POST /api/subscription/razorpay/create-order
+ * Creates a Razorpay order ONLY for Craviti subscription purchase, renewal, upgrade, or invoice payment.
+ */
+export const createSubscriptionRazorpayOrder = asyncHandler(async (req, res) => {
+  const restaurantId = req.restaurant?._id || req.user?.restaurantId || req.restaurantId;
+  const { planId, billingCycle, mode, invoiceId } = req.body || {};
+  const result = await createSubscriptionRazorpayOrderService({
+    restaurantId,
+    planId,
+    billingCycle,
+    mode,
+    invoiceId,
+    user: req.user,
+  });
+  return sendSuccess(res, 'Subscription payment order created', result, HTTP_STATUS.CREATED);
+});
+
+/**
+ * POST /api/subscription/razorpay/verify-payment
+ * Strictly verifies Razorpay signature + order before generating invoice & activating subscription.
+ */
+export const verifySubscriptionRazorpayPayment = asyncHandler(async (req, res) => {
+  const restaurantId = req.restaurant?._id || req.user?.restaurantId || req.restaurantId;
+  const {
+    razorpayOrderId,
+    razorpayPaymentId,
+    razorpaySignature,
+    planId,
+    billingCycle,
+    mode,
+    invoiceId,
+  } = req.body || {};
+
+  const result = await verifyAndActivateSubscriptionPaymentService({
+    restaurantId,
+    razorpayOrderId,
+    razorpayPaymentId,
+    razorpaySignature,
+    planId,
+    billingCycle,
+    mode,
+    invoiceId,
+    user: req.user,
+  });
+
+  return sendSuccess(res, result.message || 'Payment verified', result, HTTP_STATUS.OK);
 });
 
 /**
