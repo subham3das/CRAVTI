@@ -9,7 +9,6 @@ import { generateReceiptSnapshot } from './orderService.js';
 import { emitSyncEvent, emitToOrder } from '../config/socket.js';
 import SOCKET_EVENTS from '../constants/socketEvents.js';
 import env from '../config/env.js';
-import { recordOrderSettlement, handleSettlementRefundService } from './settlementService.js';
 
 /**
  * Secure timing-safe cryptographic comparison
@@ -437,20 +436,6 @@ export const processRazorpayWebhook = async ({ rawBody, signature, headers = {},
 
         await payment.save();
 
-        // 7. Idempotent Settlement Record Creation and Wallet Update
-        try {
-          await recordOrderSettlement({
-            orderId: order?._id || validOrderId,
-            orderNumber: order?.orderNumber || orderId,
-            restaurantId: validRestaurantId || order?.restaurantId,
-            amount: amountRupees || order?.grandTotal,
-            paymentMethod: method,
-            paymentId: payment._id,
-          });
-        } catch (settleErr) {
-          console.warn(`[Razorpay Webhook] Settlement ledger notice: ${settleErr.message}`);
-        }
-
         processingResult = `Payment ${rzpPaymentId} captured for Order ${order?.orderNumber || orderId || 'N/A'}`;
         break;
       }
@@ -601,20 +586,6 @@ export const processRazorpayWebhook = async ({ rawBody, signature, headers = {},
                 },
               });
             }
-          }
-
-          // Adjust Settlement Ledger and Restaurant Wallet
-          try {
-            await handleSettlementRefundService({
-              paymentId: payment._id,
-              orderId: payment.orderId,
-              refundAmount,
-              refundId,
-              reason: refundReason,
-              admin: { name: 'razorpay_webhook', email: 'razorpay_webhook' },
-            });
-          } catch (refundErr) {
-            console.warn(`[Razorpay Webhook] Settlement refund adjustment notice: ${refundErr.message}`);
           }
         }
 

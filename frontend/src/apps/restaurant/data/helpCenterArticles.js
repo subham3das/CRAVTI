@@ -126,7 +126,7 @@ export const HELP_ARTICLES = [
       'Your existing bill subtotal updates dynamically in real-time.',
       'Kitchen only receives tickets for the newly added items, preventing duplicate preparation of previous food.',
     ],
-    relatedArticles: ['Managing Incoming Live QR Orders & Kitchen Workflow', 'Split Payments and Manual Cash Settlements'],
+    relatedArticles: ['Managing Incoming Live QR Orders & Kitchen Workflow', 'Counter Billing and Cash, UPI, Card Payment Records'],
     keywords: ['add more', 'repeat order', 'extra items', 'same bill', 'single order'],
   },
 
@@ -220,7 +220,7 @@ export const HELP_ARTICLES = [
       'Select payment method: Cash, UPI QR, or Card.',
       'Click "Complete & Print Receipt" to instantly generate thermal print slip.',
     ],
-    relatedArticles: ['Thermal Printer Configuration & ESC/POS Setup', 'Split Payments and Manual Cash Settlements'],
+    relatedArticles: ['Thermal Printer Configuration & ESC/POS Setup', 'Counter Billing and Cash, UPI, Card Payment Records'],
     keywords: ['pos', 'manual bill', 'walk-in', 'counter order', 'takeaway', 'cash billing'],
   },
 

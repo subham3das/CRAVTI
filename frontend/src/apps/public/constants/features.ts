@@ -6,11 +6,11 @@ export const CORE_FEATURES: FeatureItem[] = [
     title: 'POS Billing',
     tagline: 'Fast and easy billing with GST-ready invoices.',
     description:
-      'Fast and easy billing with GST-ready invoices. Built for high-speed counter and table settlements with clear tax breakdowns and printable receipts.',
+      'Fast and easy billing with GST-ready invoices. Built for high-speed counter and table billing with clear tax breakdowns and printable receipts.',
     iconName: 'Receipt',
     bulletPoints: [
       'GST-ready invoices with CGST/SGST tax breakdown',
-      'Flat and percentage discount controls before settlement',
+      'Flat and percentage discount controls before payment',
       'Instant print and digital receipt generation',
       'Keyboard-friendly POS workflow for billing staff',
     ],
@@ -72,7 +72,7 @@ export const CORE_FEATURES: FeatureItem[] = [
       'Unified board for QR and manual counter orders',
       'Clear order stages: Placed, Accepted, Preparing, Served, Completed',
       'Edit ongoing orders before payment with instant recalculation',
-      'Automatic table occupancy release on settlement',
+      'Automatic table occupancy release on completion',
     ],
     mockupType: 'tables',
   },

@@ -33,10 +33,6 @@ const walletSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
-    lastSettlementAt: {
-      type: Date,
-      default: null,
-    },
     currency: {
       type: String,
       default: 'INR',

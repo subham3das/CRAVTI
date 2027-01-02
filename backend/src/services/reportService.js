@@ -1,12 +1,6 @@
-import mongoose from 'mongoose';
-import { Settlement } from '../models/Settlement.js';
-import { Restaurant } from '../models/Restaurant.js';
 import { PlatformInvoice } from '../models/PlatformInvoice.js';
 import { Order } from '../models/Order.js';
 
-/**
- * Helper to compute date range from timeframe string
- */
 const getDateRange = (timeframe = 'monthly', customStart = null, customEnd = null) => {
   if (customStart && customEnd) {
     return { start: new Date(customStart), end: new Date(customEnd) };
@@ -33,136 +27,6 @@ const getDateRange = (timeframe = 'monthly', customStart = null, customEnd = nul
   }
 
   return { start, end };
-};
-
-/**
- * Generate Settlement Report
- */
-export const generateSettlementReport = async ({
-  timeframe = 'monthly',
-  restaurantId = null,
-  startDate = null,
-  endDate = null,
-}) => {
-  const { start, end } = getDateRange(timeframe, startDate, endDate);
-  const match = {
-    isDeleted: { $ne: true },
-    createdAt: { $gte: start, $lte: end },
-  };
-
-  if (restaurantId && mongoose.Types.ObjectId.isValid(restaurantId)) {
-    match.restaurantId = new mongoose.Types.ObjectId(restaurantId);
-  }
-
-  const settlements = await Settlement.find(match)
-    .populate('restaurantId', 'name restaurantName email linkedAccountId')
-    .sort({ createdAt: -1 })
-    .lean();
-
-  const summary = settlements.reduce(
-    (acc, s) => {
-      acc.totalGross += s.grossAmount || 0;
-      acc.totalNetPayable += s.netAmount || s.amount || 0;
-      acc.totalCommission += s.platformCommission || s.commissionAmount || 0;
-      acc.totalGatewayFee += s.gatewayFee || 0;
-      acc.totalGst += s.gst || 0;
-      acc.count += 1;
-      return acc;
-    },
-    { totalGross: 0, totalNetPayable: 0, totalCommission: 0, totalGatewayFee: 0, totalGst: 0, count: 0 }
-  );
-
-  return {
-    reportType: 'settlement',
-    timeframe,
-    startDate: start,
-    endDate: end,
-    summary,
-    records: settlements.map((s) => ({
-      settlementId: s.settlementId,
-      restaurant: s.restaurantId?.restaurantName || s.restaurantId?.name || 'Unknown',
-      grossAmount: s.grossAmount,
-      commissionRate: `${s.commissionRate}%`,
-      platformCommission: s.platformCommission || s.commissionAmount,
-      gatewayFee: s.gatewayFee,
-      gst: s.gst,
-      netAmount: s.netAmount || s.amount,
-      status: s.status,
-      cycle: s.cycle,
-      paymentMode: s.paymentMode,
-      utr: s.utr || '--',
-      createdAt: s.createdAt,
-      paidAt: s.paidAt || '--',
-    })),
-  };
-};
-
-/**
- * Generate Commission Report
- */
-export const generateCommissionReport = async ({
-  timeframe = 'monthly',
-  restaurantId = null,
-  startDate = null,
-  endDate = null,
-}) => {
-  const { start, end } = getDateRange(timeframe, startDate, endDate);
-  const match = {
-    isDeleted: { $ne: true },
-    createdAt: { $gte: start, $lte: end },
-  };
-
-  if (restaurantId && mongoose.Types.ObjectId.isValid(restaurantId)) {
-    match.restaurantId = new mongoose.Types.ObjectId(restaurantId);
-  }
-
-  const settlements = await Settlement.find(match)
-    .populate('restaurantId', 'name restaurantName')
-    .sort({ createdAt: -1 })
-    .lean();
-
-  const restaurantMap = new Map();
-
-  settlements.forEach((s) => {
-    const rId = s.restaurantId?._id?.toString() || 'unknown';
-    const rName = s.restaurantId?.restaurantName || s.restaurantId?.name || 'Unknown';
-    if (!restaurantMap.has(rId)) {
-      restaurantMap.set(rId, {
-        restaurantId: rId,
-        restaurantName: rName,
-        totalOrders: 0,
-        grossVolume: 0,
-        commissionEarned: 0,
-        gstCollected: 0,
-      });
-    }
-    const item = restaurantMap.get(rId);
-    item.totalOrders += 1;
-    item.grossVolume += s.grossAmount || 0;
-    item.commissionEarned += s.platformCommission || s.commissionAmount || 0;
-    item.gstCollected += s.gst || 0;
-  });
-
-  const records = Array.from(restaurantMap.values());
-  const totals = records.reduce(
-    (acc, r) => {
-      acc.totalOrders += r.totalOrders;
-      acc.totalGrossVolume += r.grossVolume;
-      acc.totalCommissionEarned += r.commissionEarned;
-      acc.totalGstCollected += r.gstCollected;
-      return acc;
-    },
-    { totalOrders: 0, totalGrossVolume: 0, totalCommissionEarned: 0, totalGstCollected: 0 }
-  );
-
-  return {
-    reportType: 'commission',
-    timeframe,
-    startDate: start,
-    endDate: end,
-    totals,
-    records,
-  };
 };
 
 /**
@@ -205,39 +69,43 @@ export const generateSubscriptionReport = async ({
 };
 
 /**
- * Generate Gateway Fee & GST Reports
+ * Generate GST & Order Taxes Report directly from Orders
  */
 export const generateTaxAndFeesReport = async ({
-  reportType = 'gst', // 'gst' | 'gateway_fee'
+  reportType = 'gst',
   timeframe = 'monthly',
   startDate = null,
   endDate = null,
 }) => {
   const { start, end } = getDateRange(timeframe, startDate, endDate);
 
-  const settlements = await Settlement.find({
+  const orders = await Order.find({
     isDeleted: { $ne: true },
+    status: 'completed',
     createdAt: { $gte: start, $lte: end },
   })
-    .populate('restaurantId', 'name restaurantName')
+    .populate('restaurantId', 'restaurantName')
     .sort({ createdAt: -1 })
     .lean();
 
   let totalTax = 0;
-  let totalFees = 0;
+  let totalServiceCharge = 0;
 
-  const records = settlements.map((s) => {
-    totalTax += s.gst || 0;
-    totalFees += s.gatewayFee || 0;
+  const records = orders.map((o) => {
+    const gstAmount = Number(o.gstAmount ?? o.tax ?? 0);
+    const serviceCharge = Number(o.serviceChargeAmount ?? o.serviceCharge ?? 0);
+    totalTax += gstAmount;
+    totalServiceCharge += serviceCharge;
     return {
-      settlementId: s.settlementId,
-      restaurant: s.restaurantId?.restaurantName || s.restaurantId?.name || 'Unknown',
-      grossAmount: s.grossAmount,
-      platformCommission: s.platformCommission || s.commissionAmount,
-      gatewayFee: s.gatewayFee,
-      gst: s.gst,
-      paymentMode: s.paymentMode,
-      date: s.createdAt,
+      orderNumber: o.orderNumber,
+      restaurant: o.restaurantId?.restaurantName || 'Unknown',
+      subtotal: Number(o.subtotal || 0),
+      discount: Number(o.discount || 0),
+      serviceCharge,
+      gst: gstAmount,
+      grandTotal: Number(o.grandTotal || 0),
+      paymentMethod: o.paymentMethod || 'cash',
+      date: o.createdAt,
     };
   });
 
@@ -247,7 +115,7 @@ export const generateTaxAndFeesReport = async ({
     startDate: start,
     endDate: end,
     totalTax,
-    totalFees,
+    totalServiceCharge,
     records,
   };
 };
@@ -273,4 +141,3 @@ export const convertReportToCSV = (records = [], fields = []) => {
 
   return [headers.join(','), ...rows].join('\n');
 };
-

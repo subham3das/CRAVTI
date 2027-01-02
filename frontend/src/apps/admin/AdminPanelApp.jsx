@@ -47,7 +47,6 @@ export const AdminPanelApp = () => {
             <Route path="verification" element={<Navigate to="/admin/restaurants?status=pending" replace />} />
             <Route path="revenue" element={<Navigate to="/admin/subscriptions" replace />} />
             <Route path="finance" element={<Navigate to="/admin/payments" replace />} />
-            <Route path="settlements" element={<Navigate to="/admin/payments" replace />} />
             <Route path="billing" element={<Navigate to="/admin/subscriptions" replace />} />
             <Route path="orders" element={<Navigate to="/admin/payments" replace />} />
             <Route path="analytics" element={<Navigate to="/admin" replace />} />

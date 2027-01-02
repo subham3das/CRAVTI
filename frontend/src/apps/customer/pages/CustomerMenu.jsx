@@ -733,7 +733,7 @@ const CustomerMenuContent = () => {
           variant="paused"
           brandColor={brandColor}
           title="Bill Requested / Table Locked"
-          message="Your table bill has been requested or is awaiting settlement. Further ordering from this device is paused."
+          message="Your table bill has been requested or is awaiting payment at the counter. Further ordering from this device is paused."
           actionLabel={activeOrder ? 'Track Order & Settle Bill' : undefined}
           onAction={activeOrder ? () => navigate(`${customerBase}/track/${activeOrder._id}`) : undefined}
         />

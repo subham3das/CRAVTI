@@ -36,33 +36,10 @@ const platformFinanceSettingsSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
-    settlementCycle: {
-      type: String,
-      enum: ['daily', 'weekly', 'biweekly', 'monthly', 'manual'],
-      default: 'weekly',
-    },
-    minimumSettlementAmount: {
-      type: Number,
-      default: 500,
-      min: 0,
-    },
     trialDays: {
       type: Number,
       default: 14,
       min: 1,
-    },
-    holdDays: {
-      type: Number,
-      default: 2,
-      min: 0,
-    },
-    autoSettlement: {
-      type: Boolean,
-      default: true,
-    },
-    autoPayout: {
-      type: Boolean,
-      default: false,
     },
     subscriptionPlans: [
       {

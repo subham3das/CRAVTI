@@ -28,11 +28,6 @@ export const fetchRestaurantPaymentMethodsApi = async () => {
   return response.data;
 };
 
-export const fetchRestaurantSettlementsApi = async () => {
-  const response = await api.get('/payment/settlements');
-  return response.data;
-};
-
 export const fetchRestaurantRefundsApi = async () => {
   const response = await api.get('/payment/refunds');
   return response.data;

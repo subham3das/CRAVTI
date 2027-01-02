@@ -12,7 +12,6 @@ import { emitToRestaurant, emitToOrder, emitToTable, emitToAdmin } from '../conf
 import { SOCKET_EVENTS } from '../constants/socketEvents.js';
 import { createRestaurantNotification } from './notificationService.js';
 import { getImageUrl } from '../utils/imageUtils.js';
-import { recordOrderSettlement } from './settlementService.js';
 import { calculateBillTotals, buildOrderTaxSnapshot } from '../utils/billCalculator.js';
 
 export const sanitizeManualOrder = (order) => {
@@ -676,15 +675,6 @@ export const markManualOrderPaidService = async ({
     ],
   });
   await payment.save();
-
-  recordOrderSettlement({
-    orderId: activeOrder._id,
-    orderNumber: activeOrder.orderNumber,
-    restaurantId: restId,
-    amount: activeOrder.grandTotal,
-    paymentMethod,
-    paymentId: payment._id,
-  }).catch((e) => console.warn('[Manual Order] Settlement ledger note:', e.message));
 
   // Generate Receipt Snapshot
   const receipt = await generateReceiptSnapshot(activeOrder._id);

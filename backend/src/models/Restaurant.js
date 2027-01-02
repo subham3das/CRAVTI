@@ -236,27 +236,6 @@ const restaurantSchema = new mongoose.Schema(
         default: 0,
       },
     },
-    pendingSettlement: {
-      type: Number,
-      default: 0,
-    },
-    totalSettled: {
-      type: Number,
-      default: 0,
-    },
-    settlementCycle: {
-      type: String,
-      enum: ['daily', 'weekly', 'biweekly', 'monthly'],
-      default: 'weekly',
-    },
-    minimumSettlement: {
-      type: Number,
-      default: 500,
-    },
-    settlementNotes: {
-      type: String,
-      default: '',
-    },
     registrationDate: {
       type: Date,
       default: Date.now,

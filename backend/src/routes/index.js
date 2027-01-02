@@ -39,7 +39,6 @@ router.use('/auth', authRoutes);
 router.use('/dashboard', dashboardRoutes);
 router.use('/analytics', analyticsRoutes);
 router.use('/restaurant/payments', restaurantPaymentRoutes);
-router.use('/restaurant/settlements', restaurantPaymentRoutes);
 router.use('/payment', paymentRoutes);
 router.use('/payments', paymentRoutes);
 router.use('/restaurants', restaurantRoutes);

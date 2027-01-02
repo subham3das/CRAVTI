@@ -5,7 +5,7 @@ import { LEGAL_DOCS } from '../../constants/legal';
 
 export const metadata = constructMetadata({
   title: 'Merchant Agreement',
-  description: 'Merchant terms governing restaurant operations, bank verification, and payout processing.',
+  description: 'Merchant terms governing restaurant operations, subscriptions, and platform usage.',
   path: '/merchant-agreement',
 });
 

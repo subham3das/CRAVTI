@@ -25,9 +25,7 @@ import { restaurantPath } from '../../../../shared/utils/appPaths';
 import { useSettings } from '../../context/SettingsContext';
 import {
   fetchRestaurantFinanceOverviewApi,
-  fetchRestaurantSettlementsApi,
   fetchRestaurantInvoicesApi,
-  exportRestaurantSettlementReportApi,
 } from '../../services/financeService';
 import {
   fetchRestaurantPaymentsApi,
@@ -40,13 +38,12 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
   const navigate = useNavigate();
   const { settings } = useSettings();
 
-  const [subTab, setSubTab] = useState('records'); // 'records' | 'settlements' | 'invoices'
+  const [subTab, setSubTab] = useState('records'); // 'records' | 'invoices'
   const [loading, setLoading] = useState(() => !sharedCache?.get('financeOverview'));
   const [refreshing, setRefreshing] = useState(false);
 
-  // Finance state (from existing Finance.jsx APIs)
-  const [overview, setOverview] = useState(() => sharedCache?.get('financeOverview') || { wallet: {}, subscription: {} });
-  const [settlements, setSettlements] = useState(() => sharedCache?.get('financeSettlements') || []);
+  // Finance state (from existing Finance APIs)
+  const [overview, setOverview] = useState(() => sharedCache?.get('financeOverview') || { subscription: {} });
   const [invoices, setInvoices] = useState(() => sharedCache?.get('financeInvoices') || []);
 
   // Financial summaries reused from existing Analytics API (shared cache avoids duplicate calls)
@@ -62,7 +59,6 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
   const [paymentsData, setPaymentsData] = useState({ payments: [], pagination: { total: 0, totalPages: 1 } });
   const [paymentsLoading, setPaymentsLoading] = useState(false);
 
-  const [exportingSettlements, setExportingSettlements] = useState(false);
   const [exportingPayments, setExportingPayments] = useState(false);
 
   const loadFinanceSummary = useCallback(
@@ -71,13 +67,10 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
         if (force) setRefreshing(true);
         else if (!sharedCache?.get('financeOverview')) setLoading(true);
 
-        const [overviewRes, settlementsRes, invoicesRes, analyticsRes, methodsRes] = await Promise.all([
+        const [overviewRes, invoicesRes, analyticsRes, methodsRes] = await Promise.all([
           !force && sharedCache?.get('financeOverview')
             ? Promise.resolve({ success: true, ...sharedCache.get('financeOverview') })
             : fetchRestaurantFinanceOverviewApi().catch(() => null),
-          !force && sharedCache?.get('financeSettlements')
-            ? Promise.resolve({ success: true, settlements: sharedCache.get('financeSettlements') })
-            : fetchRestaurantSettlementsApi({ limit: 50 }).catch(() => null),
           !force && sharedCache?.get('financeInvoices')
             ? Promise.resolve({ success: true, invoices: sharedCache.get('financeInvoices') })
             : fetchRestaurantInvoicesApi().catch(() => null),
@@ -92,11 +85,6 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
         if (overviewRes?.success) {
           setOverview(overviewRes);
           sharedCache?.set('financeOverview', overviewRes);
-        }
-        if (settlementsRes?.success) {
-          const list = settlementsRes.settlements || [];
-          setSettlements(list);
-          sharedCache?.set('financeSettlements', list);
         }
         if (invoicesRes?.success) {
           const list = invoicesRes.invoices || [];
@@ -151,25 +139,6 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
   useEffect(() => {
     loadPayments();
   }, [loadPayments]);
-
-  const handleExportSettlementsCSV = async () => {
-    try {
-      setExportingSettlements(true);
-      const blob = await exportRestaurantSettlementReportApi();
-      const url = window.URL.createObjectURL(new Blob([blob]));
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', `settlements_report_${Date.now()}.csv`);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      toast.success('Settlement report downloaded.');
-    } catch (err) {
-      toast.error('Export failed: ' + err.message);
-    } finally {
-      setExportingSettlements(false);
-    }
-  };
 
   const handleExportPaymentsCSV = async () => {
     try {
@@ -253,11 +222,11 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
           <Button
             size="sm"
             variant="secondary"
-            onClick={handleExportSettlementsCSV}
-            disabled={exportingSettlements}
+            onClick={handleExportPaymentsCSV}
+            disabled={exportingPayments}
             leftIcon={FiDownload}
           >
-            {exportingSettlements ? 'Exporting...' : 'Export Finance CSV'}
+            {exportingPayments ? 'Exporting...' : 'Export Payments CSV'}
           </Button>
         </div>
       </div>
@@ -496,12 +465,11 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
         </div>
       </div>
 
-      {/* Sub-tabs: Payment Records | Settlement Ledger | Platform Invoices */}
+      {/* Sub-tabs: Payment Records | Platform Invoices */}
       <div className="space-y-4">
         <div className="flex items-center gap-2 border-b border-slate-200 overflow-x-auto scrollbar-none">
           {[
             { id: 'records', label: 'Payment Records', icon: FiDollarSign },
-            { id: 'settlements', label: 'Settlement Ledger', icon: FiCreditCard },
             { id: 'invoices', label: 'Platform Invoices', icon: FiFileText },
           ].map((t) => {
             const Icon = t.icon;
@@ -694,70 +662,7 @@ export const ReportsFinanceTab = ({ sharedCache }) => {
           </Card>
         )}
 
-        {/* Sub-tab 2: Settlement Ledger (preserved from Finance.jsx) */}
-        {subTab === 'settlements' && (
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-            <div className="p-4 border-b border-slate-100">
-              <h3 className="text-sm font-semibold text-slate-900">Order Settlements</h3>
-              <p className="text-xs text-slate-400">
-                Ledger of recorded orders, fees, and net amounts.
-              </p>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase">
-                    <th className="py-3 px-4">Settlement ID</th>
-                    <th className="py-3 px-4">Date</th>
-                    <th className="py-3 px-4">Gross Sales</th>
-                    <th className="py-3 px-4">Platform Fee</th>
-                    <th className="py-3 px-4">Net Amount</th>
-                    <th className="py-3 px-4">Status</th>
-                    <th className="py-3 px-4">Reference</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {settlements.length === 0 ? (
-                    <tr>
-                      <td colSpan="7" className="py-8 text-center text-slate-400">No settlement history found yet.</td>
-                    </tr>
-                  ) : (
-                    settlements.map((s) => (
-                      <tr key={s._id} className="hover:bg-slate-50">
-                        <td className="py-3.5 px-4 font-mono font-medium text-slate-900">{s.settlementId}</td>
-                        <td className="py-3.5 px-4 text-slate-500">{formatDate(s.createdAt)}</td>
-                        <td className="py-3.5 px-4 font-semibold text-slate-900">{formatCurrency(s.grossAmount)}</td>
-                        <td className="py-3.5 px-4 text-blue-600">
-                          -{formatCurrency(s.platformCommission || s.commissionAmount)}
-                          <span className="text-[10px] text-slate-400 ml-1">({s.commissionRate}%)</span>
-                        </td>
-                        <td className="py-3.5 px-4 font-bold text-[#16A34A]">
-                          {formatCurrency(s.netAmount || s.amount)}
-                        </td>
-                        <td className="py-3.5 px-4">
-                          <span
-                            className={`inline-flex px-2 py-0.5 text-[10px] font-semibold uppercase rounded-md ${
-                              s.status === 'completed' || s.status === 'paid'
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-100'
-                                : s.status === 'approved' || s.status === 'processing'
-                                ? 'bg-blue-50 text-blue-700 border border-blue-100'
-                                : 'bg-amber-50 text-amber-700 border border-amber-100'
-                            }`}
-                          >
-                            {s.status}
-                          </span>
-                        </td>
-                        <td className="py-3.5 px-4 font-mono text-slate-500">{s.utr || '--'}</td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* Sub-tab 3: Platform Invoices (preserved from Finance.jsx) */}
+        {/* Sub-tab 2: Platform Invoices */}
         {subTab === 'invoices' && (
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
             <div className="p-4 border-b border-slate-100">

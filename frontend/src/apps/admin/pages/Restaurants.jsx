@@ -605,7 +605,7 @@ export const Restaurants = () => {
                           </p>
                         </div>
 
-                        {/* Settlement Bank Details */}
+                        {/* Restaurant Bank Details */}
                         <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/80 space-y-3">
                           <h3 className="font-black text-slate-800 text-[11px] uppercase tracking-wider">
                             Bank Account Information

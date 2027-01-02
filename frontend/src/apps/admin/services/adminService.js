@@ -152,18 +152,9 @@ export const fetchPlatformInvoicesApi = (params = {}) =>
 export const generatePlatformInvoiceApi = (restaurantId, data) =>
   api.post(`/admin/billing/invoices/${restaurantId}`, data).then((res) => res.data);
 
-// 4.5. Settlements Management (Admin)
-export const fetchAdminSettlementsApi = (params = {}) =>
-  api.get('/admin/settlements', { params }).then((res) => res.data);
-
+// 4.5. Restaurant Wallets (Admin)
 export const fetchAdminRestaurantWalletsApi = (params = {}) =>
-  api.get('/admin/settlements/wallets', { params }).then((res) => res.data);
-
-export const processAdminSettlementApi = (data = {}) =>
-  api.post('/admin/settlements/process', data).then((res) => res.data);
-
-export const updateAdminRestaurantCommissionApi = (data = {}) =>
-  api.patch('/admin/settlements/commission', data).then((res) => res.data);
+  api.get('/admin/finance/wallets', { params }).then((res) => res.data);
 
 // 5. Support Tickets
 export const fetchSupportTicketsApi = (params = {}) =>
@@ -234,7 +225,7 @@ export const fetchComprehensivePlatformAnalyticsApi = () =>
   api.get('/admin/platform-analytics').then((res) => res.data);
 
 // ==========================================
-// 16. Finance & Settlement Enterprise Module
+// 16. Finance Enterprise Module
 // ==========================================
 export const fetchFinanceOverviewApi = () =>
   api.get('/admin/finance/overview').then((res) => res.data);
@@ -247,15 +238,6 @@ export const fetchWalletLedgerApi = (restaurantId, params = {}) =>
 
 export const adjustWalletBalanceApi = (data) =>
   api.post('/admin/finance/wallets/adjust', data).then((res) => res.data);
-
-export const fetchFinanceSettlementsApi = (params = {}) =>
-  api.get('/admin/finance/settlements', { params }).then((res) => res.data);
-
-export const updateSettlementStatusApi = (settlementId, data) =>
-  api.patch(`/admin/finance/settlements/${settlementId}/status`, data).then((res) => res.data);
-
-export const batchProcessSettlementsApi = (data) =>
-  api.post('/admin/finance/settlements/batch-process', data).then((res) => res.data);
 
 export const fetchFinanceSubscriptionsApi = (params = {}) =>
   api.get('/admin/finance/subscriptions', { params }).then((res) => res.data);

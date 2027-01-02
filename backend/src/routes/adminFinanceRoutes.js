@@ -5,9 +5,6 @@ import {
   getWallets,
   getWalletLedger,
   adjustWallet,
-  getSettlements,
-  updateSettlementStatus,
-  batchProcessSettlements,
   getSubscriptions,
   pauseSubscription,
   resumeSubscription,
@@ -17,8 +14,6 @@ import {
   getCommissionRules,
   updateCommissionRule,
   getCommissionHistory,
-  getRouteAccounts,
-  reconnectRouteAccount,
   getReports,
   exportReportCSV,
   getAuditLogs,
@@ -39,12 +34,7 @@ router.get('/wallets', getWallets);
 router.get('/wallets/:restaurantId/ledger', getWalletLedger);
 router.post('/wallets/adjust', adjustWallet);
 
-// 3. Settlement Center
-router.get('/settlements', getSettlements);
-router.patch('/settlements/:settlementId/status', updateSettlementStatus);
-router.post('/settlements/batch-process', batchProcessSettlements);
-
-// 4. Subscriptions
+// 3. Subscriptions
 router.get('/subscriptions', getSubscriptions);
 router.post('/subscriptions/pause', pauseSubscription);
 router.post('/subscriptions/resume', resumeSubscription);
@@ -57,11 +47,7 @@ router.get('/commission-rules', getCommissionRules);
 router.put('/commission-rules', updateCommissionRule);
 router.get('/commission-history', getCommissionHistory);
 
-// 6. Razorpay Route Accounts
-router.get('/route-accounts', getRouteAccounts);
-router.post('/route-accounts/reconnect', reconnectRouteAccount);
-
-// 7. Reports
+// 5. Reports
 router.get('/reports', getReports);
 router.get('/reports/export', exportReportCSV);
 

@@ -92,7 +92,7 @@ export default function AboutPage() {
               We realized the problem was not the hospitality team — it was the obsolete software they were forced to use.
             </p>
             <p>
-              Craviti was founded to solve this single challenge: create an all-in-one cloud operating system where diners can scan, order, and pay in seconds, chefs receive crystal-clear tickets on live KDS screens with acoustic sound alerts, and restaurant owners keep 100% of their hard-earned margins with direct daily bank payouts.
+              Craviti was founded to solve this single challenge: create an all-in-one cloud operating system where diners can scan and order in seconds, chefs receive crystal-clear tickets on live KDS screens with acoustic sound alerts, and restaurant owners keep 100% of their hard-earned margins with direct counter billing (Cash, UPI, and Card).
             </p>
           </div>
 

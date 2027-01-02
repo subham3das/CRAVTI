@@ -61,7 +61,7 @@ const HELP_CATEGORIES = [
     desc: 'GST configuration, service charges, Cash/UPI/Card recording, and PDF receipts.',
     icon: CreditCard,
     articles: [
-      'Submitting canceled cheque for bank payout verification',
+      'Recording Cash, UPI, and Card payments at the counter',
       'Recording Cash, UPI, and Card counter payments',
       'Generating deterministic GST tax invoices and PDF receipts',
     ],

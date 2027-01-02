@@ -6,7 +6,6 @@ import {
   getRestaurantPaymentsListService,
   getRestaurantRevenueChartService,
   getRestaurantPaymentMethodsDistributionService,
-  getRestaurantSettlementsHistoryService,
   getRestaurantRefundsService,
   getRestaurantFailedPaymentsService,
   getRestaurantBankDetailsService,
@@ -36,12 +35,6 @@ export const getRestaurantPaymentMethods = asyncHandler(async (req, res) => {
   const restaurantId = req.restaurantId;
   const data = await getRestaurantPaymentMethodsDistributionService(restaurantId);
   return sendSuccess(res, 'Payment methods loaded successfully', data, HTTP_STATUS.OK);
-});
-
-export const getRestaurantSettlementsHistory = asyncHandler(async (req, res) => {
-  const restaurantId = req.restaurantId;
-  const data = await getRestaurantSettlementsHistoryService(restaurantId);
-  return sendSuccess(res, 'Settlement history loaded successfully', data, HTTP_STATUS.OK);
 });
 
 export const getRestaurantRefunds = asyncHandler(async (req, res) => {

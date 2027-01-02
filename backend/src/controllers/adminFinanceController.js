@@ -5,11 +5,6 @@ import {
   getWalletDetailsService,
 } from '../services/walletService.js';
 import {
-  getAdminSettlementsService,
-  updateSettlementStatusService,
-  batchProcessSettlementsService,
-} from '../services/settlementService.js';
-import {
   getAdminSubscriptionsListService,
   pauseSubscriptionService,
   resumeSubscriptionService,
@@ -23,12 +18,6 @@ import {
   getCommissionHistoryService,
 } from '../services/commissionService.js';
 import {
-  listRouteAccountsService,
-  reconnectRouteAccountService,
-} from '../services/routeAccountService.js';
-import {
-  generateSettlementReport,
-  generateCommissionReport,
   generateSubscriptionReport,
   generateTaxAndFeesReport,
   convertReportToCSV,
@@ -80,52 +69,6 @@ export const adjustWallet = async (req, res, next) => {
       ip,
     });
     res.json({ success: true, message: 'Wallet balance adjusted successfully', ...result });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const getSettlements = async (req, res, next) => {
-  try {
-    const result = await getAdminSettlementsService(req.query);
-    res.json({ success: true, ...result });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const updateSettlementStatus = async (req, res, next) => {
-  try {
-    const { settlementId } = req.params;
-    const { targetStatus, utr, reason } = req.body;
-    const ip = req.ip || req.connection?.remoteAddress || '127.0.0.1';
-    const settlement = await updateSettlementStatusService({
-      settlementId,
-      targetStatus,
-      utr,
-      reason,
-      admin: req.user,
-      ip,
-    });
-    res.json({ success: true, message: `Settlement marked as ${targetStatus}`, settlement });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const batchProcessSettlements = async (req, res, next) => {
-  try {
-    const { settlementIds, action, utr, notes } = req.body;
-    const ip = req.ip || req.connection?.remoteAddress || '127.0.0.1';
-    const result = await batchProcessSettlementsService({
-      settlementIds,
-      action,
-      utr,
-      notes,
-      admin: req.user,
-      ip,
-    });
-    res.json({ success: true, ...result });
   } catch (error) {
     next(error);
   }
@@ -249,52 +192,19 @@ export const getCommissionHistory = async (req, res, next) => {
   }
 };
 
-export const getRouteAccounts = async (req, res, next) => {
-  try {
-    const result = await listRouteAccountsService(req.query);
-    res.json({ success: true, ...result });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const reconnectRouteAccount = async (req, res, next) => {
-  try {
-    const { restaurantId, newAccountId } = req.body;
-    const ip = req.ip || req.connection?.remoteAddress || '127.0.0.1';
-    const result = await reconnectRouteAccountService({
-      restaurantId,
-      newAccountId,
-      admin: req.user,
-      ip,
-    });
-    res.json({ success: true, ...result });
-  } catch (error) {
-    next(error);
-  }
-};
-
 export const getReports = async (req, res, next) => {
   try {
-    const { type = 'settlement', timeframe = 'monthly', restaurantId, startDate, endDate } = req.query;
+    const { type = 'subscription', timeframe = 'monthly', startDate, endDate } = req.query;
 
     let data;
     switch (type) {
-      case 'settlement':
-        data = await generateSettlementReport({ timeframe, restaurantId, startDate, endDate });
-        break;
-      case 'commission':
-        data = await generateCommissionReport({ timeframe, restaurantId, startDate, endDate });
-        break;
-      case 'subscription':
-        data = await generateSubscriptionReport({ timeframe, startDate, endDate });
-        break;
       case 'gst':
       case 'gateway_fee':
         data = await generateTaxAndFeesReport({ reportType: type, timeframe, startDate, endDate });
         break;
+      case 'subscription':
       default:
-        data = await generateSettlementReport({ timeframe, restaurantId, startDate, endDate });
+        data = await generateSubscriptionReport({ timeframe, startDate, endDate });
     }
 
     res.json({ success: true, data });
@@ -305,25 +215,17 @@ export const getReports = async (req, res, next) => {
 
 export const exportReportCSV = async (req, res, next) => {
   try {
-    const { type = 'settlement', timeframe = 'monthly', restaurantId, startDate, endDate } = req.query;
+    const { type = 'subscription', timeframe = 'monthly', startDate, endDate } = req.query;
 
     let report;
     switch (type) {
-      case 'settlement':
-        report = await generateSettlementReport({ timeframe, restaurantId, startDate, endDate });
-        break;
-      case 'commission':
-        report = await generateCommissionReport({ timeframe, restaurantId, startDate, endDate });
-        break;
-      case 'subscription':
-        report = await generateSubscriptionReport({ timeframe, startDate, endDate });
-        break;
       case 'gst':
       case 'gateway_fee':
         report = await generateTaxAndFeesReport({ reportType: type, timeframe, startDate, endDate });
         break;
+      case 'subscription':
       default:
-        report = await generateSettlementReport({ timeframe, restaurantId, startDate, endDate });
+        report = await generateSubscriptionReport({ timeframe, startDate, endDate });
     }
 
     const csv = convertReportToCSV(report.records || []);

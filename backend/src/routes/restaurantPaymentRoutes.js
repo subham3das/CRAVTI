@@ -4,7 +4,6 @@ import {
   getRestaurantPaymentsList,
   getRestaurantRevenueChart,
   getRestaurantPaymentMethods,
-  getRestaurantSettlementsHistory,
   getRestaurantRefunds,
   getRestaurantFailedPayments,
   exportRestaurantPaymentsCSV,
@@ -21,8 +20,6 @@ router.use(protect, requireRestaurant, verifySubscription);
 router.get('/summary', getRestaurantPaymentsSummary);
 router.get('/chart', getRestaurantRevenueChart);
 router.get('/methods', getRestaurantPaymentMethods);
-router.get('/settlements', getRestaurantSettlementsHistory);
-router.get('/settlements/history', getRestaurantSettlementsHistory);
 router.get('/refunds', getRestaurantRefunds);
 router.get('/failed', getRestaurantFailedPayments);
 router.get('/export', exportRestaurantPaymentsCSV);

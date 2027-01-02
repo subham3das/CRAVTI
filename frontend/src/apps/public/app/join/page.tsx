@@ -54,7 +54,7 @@ const REQUIREMENTS = [
   },
   {
     title: 'Commercial Bank Account',
-    desc: 'Active business current or savings account with canceled cheque or passbook copy for payout verification.',
+    desc: 'GST number (optional), FSSAI license, and basic restaurant profile details to complete onboarding.',
     icon: CreditCard,
   },
   {

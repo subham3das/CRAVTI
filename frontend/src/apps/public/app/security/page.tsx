@@ -37,7 +37,7 @@ const SECURITY_PILLARS = [
   },
   {
     title: 'Four-Eye Bank Verification Workflow',
-    desc: 'Merchant bank account numbers and canceled cheques must undergo administrative compliance verification before online payouts can be triggered.',
+    desc: 'All restaurant profiles, staff roles, and operational logs undergo access controls and audit logging to keep your business data secure.',
     icon: FileCheck,
   },
   {
@@ -71,7 +71,7 @@ export default function SecurityPage() {
             <span className="text-[#FF6B35]">Restaurant Operations</span>
           </h1>
           <p className="text-base sm:text-lg text-slate-600 max-w-2xl mx-auto font-normal">
-            Your dining transactions, customer records, and daily bank payouts are protected by enterprise encryption and 99.99% availability guarantees.
+            Your dining transactions, customer records, and billing history are protected by enterprise encryption and 99.99% availability guarantees.
           </p>
         </div>
       </section>

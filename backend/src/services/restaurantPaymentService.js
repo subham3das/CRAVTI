@@ -169,58 +169,13 @@ export const getRestaurantPaymentsSummaryService = async (restaurantId) => {
     if (pm._id === 'paid_cash') totalCashPayments = pm.count;
   });
 
-  // Commission calculations
-  const grossSales = Math.round(allPaid.totalRevenue);
-  // Platform fee (e.g. ₹699 standard launch subscription fee if active, or 2% platform fee)
-  const platformFee = grossSales > 0 ? 699 : 0;
-  const gst = Math.round(platformFee * 0.18);
-  const netSettlement = Math.max(0, grossSales - platformFee - gst);
-
-  // Settlement Timeline
-  const yesterdayOnlineAmt = Math.round(yesterdayPaid.yesterdayOnline || 0);
-  const todayOnlineAmt = Math.round(todayPaid.todayOnline || 0);
-  // Estimated tomorrow projection (based on daily moving average)
-  const estimatedTomorrow = Math.round((yesterdayOnlineAmt + todayOnlineAmt) / 2) || 0;
-
   return {
     restaurantName: restaurantDoc?.restaurantName || 'Restaurant',
     totalRevenue: Math.round(allPaid.totalRevenue),
     todayRevenue: Math.round(todayPaid.todayRevenue),
-    pendingSettlement: Math.round(pendingSettlement),
-    totalSettled: Math.round(totalSettled),
     totalOnlinePayments,
     totalCashPayments,
     totalOrders: allPaid.totalOrders,
-    commissionBreakdown: {
-      grossSales,
-      platformFee,
-      gst,
-      netSettlement,
-    },
-    settlementTimeline: {
-      yesterday: {
-        amount: yesterdayOnlineAmt,
-        status: 'Completed',
-        label: 'Yesterday (Settled)',
-      },
-      today: {
-        amount: todayOnlineAmt,
-        status: 'Processing',
-        label: 'Today (Awaiting 02:00 AM Payout)',
-      },
-      tomorrow: {
-        amount: estimatedTomorrow,
-        status: 'Estimated',
-        label: 'Tomorrow (Estimated)',
-      },
-    },
-    gatewayStatus: {
-      provider: 'Razorpay',
-      status: env.RAZORPAY_KEY_ID ? 'Live' : 'Test Mode',
-      webhook: Boolean(env.RAZORPAY_WEBHOOK_SECRET) ? 'Connected' : 'Active',
-      settlement: Boolean(bankDoc?.accountNumber || restaurantDoc?.bankDetails?.accountNumber) ? 'Enabled' : 'Setup Required',
-      lastSync: 'Real-time',
-    },
   };
 };
 
@@ -465,60 +420,6 @@ export const getRestaurantPaymentMethodsDistributionService = async (restaurantI
 };
 
 /**
- * Settlement History Batches
- */
-export const getRestaurantSettlementsHistoryService = async (restaurantId) => {
-  const restId = new mongoose.Types.ObjectId(restaurantId);
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
-
-  // Group online completed orders by settlement date (daily batches)
-  const batchAgg = await Order.aggregate([
-    {
-      $match: {
-        restaurantId: restId,
-        isDeleted: false,
-        paymentStatus: 'paid_online',
-      },
-    },
-    {
-      $group: {
-        _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
-        ordersIncluded: { $sum: 1 },
-        amount: { $sum: '$grandTotal' },
-        maxDate: { $max: '$createdAt' },
-      },
-    },
-    { $sort: { _id: -1 } },
-    { $limit: 15 },
-  ]);
-
-  const settlements = batchAgg.map((b) => {
-    const batchDate = new Date(b._id);
-    const isToday = batchDate >= startOfToday;
-    const gross = Math.round(b.amount || 0);
-    // Platform fee (zero or nominal commission)
-    const commission = gross > 1000 ? 50 : 0;
-    const gst = Math.round(commission * 0.18);
-    const net = Math.max(0, gross - commission - gst);
-    const setCode = b._id.replace(/-/g, '').slice(2);
-
-    return {
-      settlementId: `SET${setCode}`,
-      settlementDate: batchDate.toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' }),
-      ordersIncluded: b.ordersIncluded,
-      amount: gross,
-      commission,
-      gst,
-      netAmount: net,
-      status: isToday ? 'Processing' : 'Completed',
-    };
-  });
-
-  return { settlements };
-};
-
-/**
  * Refunds List
  */
 export const getRestaurantRefundsService = async (restaurantId) => {
@@ -627,7 +528,6 @@ export const getRestaurantBankDetailsService = async (restaurantId) => {
     ifsc,
     upiId,
     verificationStatus,
-    lastSettlementDate: new Date().toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' }),
   };
 };
 
@@ -638,10 +538,10 @@ export const exportRestaurantPaymentsCSVService = async (restaurantId, query = {
   const data = await getRestaurantPaymentsListService(restaurantId, { ...query, limit: 1000 });
   const payments = data.payments || [];
 
-  let csv = 'Payment ID,Order ID,Customer,Table,Amount (INR),Payment Mode,Gateway,Status,Time,Settlement Status\n';
+  let csv = 'Payment ID,Order ID,Customer,Table,Amount (INR),Payment Mode,Status,Time\n';
   payments.forEach((p) => {
     const timeFormatted = new Date(p.time).toLocaleString('en-IN');
-    csv += `"${p.paymentId}","${p.orderId}","${p.customer}","${p.table}",${p.amount},"${p.paymentMode}","${p.gateway}","${p.status}","${timeFormatted}","${p.settlementStatus}"\n`;
+    csv += `"${p.paymentId}","${p.orderId}","${p.customer}","${p.table}",${p.amount},"${p.paymentMode}","${p.status}","${timeFormatted}"\n`;
   });
 
   return csv;

@@ -337,29 +337,7 @@ export const getRestaurantDashboardService = async (restaurantId, user = null) =
   const profilePercentage = Math.round((completedFields / totalFields) * 100);
   const missingFields = profileFields.filter((f) => !f.valid).map((f) => f.name);
 
-  // Settlement Details
-  const bankStatus = bankDetailsDoc?.status || restaurantDoc?.bankDetails?.status || 'draft';
-  const settlement = {
-    status: bankStatus,
-    bankVerified: bankStatus === 'approved',
-    kycStatus: bankStatus,
-    bankName: bankDetailsDoc?.bankName || restaurantDoc?.bankDetails?.bankName || '',
-    accountNumberMasked: bankDetailsDoc?.accountNumber
-      ? `•••• ${bankDetailsDoc.accountNumber.slice(-4)}`
-      : restaurantDoc?.bankDetails?.accountNumber
-      ? `•••• ${restaurantDoc.bankDetails.accountNumber.slice(-4)}`
-      : '',
-    cancelledCheque: Boolean(bankDetailsDoc?.canceledCheque?.url),
-    submittedAt: bankDetailsDoc?.submittedAt || null,
-    approvedAt: bankDetailsDoc?.approvedAt || null,
-    approvedByName: bankDetailsDoc?.approvedByName || '',
-    updatedAt: bankDetailsDoc?.updatedAt || null,
-    changeRequestReason: bankStatus === 'changes_requested' ? bankDetailsDoc?.rejectionReason || '' : '',
-    rejectionReason: bankStatus === 'rejected' ? bankDetailsDoc?.rejectionReason || '' : '',
-    version: bankDetailsDoc?.version || 1,
-  };
-
-  // Recent Orders Formatted
+  // Cleanly removed bank/settlement object from dashboard response
   const recentOrders = recentOrdersDocs.map((o) => {
     const itemsSummary = (o.items || [])
       .map((i) => `${i.quantity}x ${i.itemName || i.name || 'Item'}`)
@@ -446,7 +424,6 @@ export const getRestaurantDashboardService = async (restaurantId, user = null) =
       totalFields,
       missing: missingFields,
     },
-    settlement,
     growth: {
       todayOrders,
       yesterdayOrders,

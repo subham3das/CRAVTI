@@ -310,11 +310,9 @@ export const getPlatformRevenueStats = asyncHandler(async (req, res) => {
     const fallbackData = {
       grossRevenue: 0,
       commissionRevenue: 0,
-      restaurantPayouts: 0,
       subscriptionRevenue: 0,
       monthlyRevenue: 0,
       todayRevenue: 0,
-      pendingSettlements: 0,
       refunds: 0,
       chart: [],
       topRestaurants: [],

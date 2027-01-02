@@ -217,7 +217,7 @@ export const getSubscriptionStatusService = async (restaurantId) => {
       'Analytics Dashboard',
       'Receipt Generation',
       'Restaurant Finance Dashboard',
-      'Restaurant Settlement History',
+      'Counter Billing Records',
       'Priority Support',
       'Future Updates Included',
     ],

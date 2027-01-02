@@ -16,7 +16,6 @@ import { SOCKET_EVENTS } from '../constants/socketEvents.js';
 import { createRestaurantNotification, createAdminNotification } from './notificationService.js';
 import { getImageUrl } from '../utils/imageUtils.js';
 import { resolveRestaurantTable } from '../utils/tableUtils.js';
-import { recordOrderSettlement, handleSettlementRefundService } from './settlementService.js';
 import { calculateBillTotals, buildOrderTaxSnapshot } from '../utils/billCalculator.js';
 
 /**
@@ -441,16 +440,6 @@ export const createPrepaidOrderFromPayload = async (payment, razorpayPaymentId, 
   });
   await payment.save();
 
-  // 4.5. Record Settlement Ledger
-  recordOrderSettlement({
-    orderId: order._id,
-    orderNumber: order.orderNumber,
-    restaurantId: restaurant._id,
-    amount: order.grandTotal,
-    paymentMethod: 'online',
-    paymentId: payment._id,
-  }).catch((e) => console.warn('[Payment Service] Settlement ledger note:', e.message));
-
   // 5. Update Table to Occupied
   try {
     const table = await Table.findById(prepayPayload.tableId);
@@ -829,16 +818,6 @@ export const refundPaymentService = async ({
     });
     await order.save();
   }
-
-  // Adjust settlement ledger and restaurant wallet
-  await handleSettlementRefundService({
-    paymentId: payment._id,
-    orderId: payment.orderId,
-    refundAmount,
-    refundId: rzpRefund.id,
-    reason,
-    admin: { name: actor, email: actor },
-  });
 
   emitSyncEvent({
     event: SOCKET_EVENTS.PAYMENT_REFUNDED,

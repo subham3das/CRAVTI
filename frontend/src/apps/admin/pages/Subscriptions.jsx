@@ -148,7 +148,7 @@ export const Subscriptions = () => {
           </span>
           <h2 className="text-lg font-black tracking-tight">CRAVITI PRO — ₹699 / Year per Restaurant</h2>
           <p className="text-xs text-blue-100/90 mt-1 max-w-xl">
-            Restaurants connect their Razorpay Route Linked Account for direct payouts. Craviti earns exclusively through yearly software subscriptions.
+            Restaurants collect customer payments directly at the counter (Cash, UPI, Card). Craviti earns exclusively through software subscriptions.
           </p>
         </div>
 
